@@ -190,7 +190,7 @@ From the **repository root**:
 npm run action client/capacitor/build macos
 ```
 
-This builds the web bundle, runs `cap sync ios`, and runs an **unsigned** `xcodebuild` of `apple/App/App.xcodeproj` for `generic/platform=macOS,variant=Mac Catalyst`. The app lands in Xcode's DerivedData (`Build/Products/Debug-maccatalyst/App.app`) and can be launched with `open`; without signing, the VPN extension cannot run.
+This builds the web bundle, runs `cap sync ios`, and runs an **unsigned** `xcodebuild` of `apple/App/App.xcodeproj` for `generic/platform=macOS,variant=Mac Catalyst`. The app lands in Xcode's DerivedData (`Build/Products/Debug-maccatalyst/Outline.app`) and can be launched with `open`; without signing, the VPN extension cannot run.
 
 ### Build the release
 
