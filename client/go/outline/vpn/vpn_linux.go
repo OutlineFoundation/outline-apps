@@ -20,8 +20,8 @@ import (
 	"log/slog"
 	"net"
 
-	perrs "localhost/client/go/outline/platerrors"
 	gonm "github.com/Wifx/gonetworkmanager/v2"
+	perrs "localhost/client/go/outline/platerrors"
 )
 
 // linuxVPNConn implements a platformVPNConn on the Linux platform.
@@ -42,6 +42,7 @@ func newPlatformVPNConn(conf *Config) (_ platformVPNConn, err error) {
 			Name:            conf.ConnectionName,
 			TUNName:         conf.InterfaceName,
 			TUNAddr4:        net.ParseIP(conf.IPAddress).To4(),
+			TUNAddr6:        net.ParseIP(conf.IPv6Address).To16(),
 			DNSServers4:     make([]net.IP, 0, 2),
 			FWMark:          conf.ProtectionMark,
 			RoutingTable:    conf.RoutingTableId,
@@ -57,6 +58,9 @@ func newPlatformVPNConn(conf *Config) (_ platformVPNConn, err error) {
 	}
 	if c.nmOpts.TUNAddr4 == nil {
 		return nil, errInvalidConfig("must provide a valid TUN interface IP(v4)")
+	}
+	if c.nmOpts.TUNAddr6 == nil || c.nmOpts.TUNAddr6.To4() != nil {
+		return nil, errInvalidConfig("must provide a valid TUN interface IP(v6)")
 	}
 	dnsIP := net.ParseIP(conf.DNSLinkLocalAddr).To4()
 	c.nmOpts.DNSServers4 = append(c.nmOpts.DNSServers4, dnsIP)
@@ -80,7 +84,7 @@ func (c *linuxVPNConn) Establish(ctx context.Context) (err error) {
 	if c.tun, err = newTUNDevice(c.nm, c.nmOpts.TUNName); err != nil {
 		return errSetupVPN("failed to create tun device", err, "name", c.nmOpts.TUNName)
 	}
-	if c.nmConn, err = newNMConnection(c.nm, c.nmOpts); err != nil {
+	if c.nmConn, err = newNMConnection(ctx, c.nm, c.nmOpts); err != nil {
 		return errSetupVPN("failed to configure NetworkManager connection", err, "name", c.nmOpts.TUNName)
 	}
 	return nil
