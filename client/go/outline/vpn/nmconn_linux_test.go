@@ -26,7 +26,6 @@ import (
 
 	gonm "github.com/Wifx/gonetworkmanager/v2"
 	"github.com/godbus/dbus/v5"
-
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 )
@@ -138,7 +137,9 @@ func TestWaitForNMActivation(t *testing.T) {
 				require.ErrorContains(t, err, "failed to activate")
 			}
 			// Closing the private connection also removes its bus-side match rule.
-			require.Eventually(t, func() bool { return len(connectionNames(t, bus)) == len(before) }, time.Second, time.Millisecond)
+			require.Eventually(t, func() bool {
+				return len(connectionNames(t, bus)) == len(before)
+			}, time.Second, time.Millisecond)
 		})
 	}
 }
@@ -173,7 +174,9 @@ func TestWaitForNMActivationSignal(t *testing.T) {
 	state.Store(uint32(gonm.NmActiveConnectionStateActivated))
 	require.NoError(t, bus.Emit(activeConnectionPath, gonm.ActiveConnectionInterface+".StateChanged", state.Load(), uint32(0)))
 	require.NoError(t, <-result)
-	require.Eventually(t, func() bool { return len(connectionNames(t, bus)) == len(before) }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool {
+		return len(connectionNames(t, bus)) == len(before)
+	}, time.Second, time.Millisecond)
 }
 
 func TestWaitForNMActivationInterrupted(t *testing.T) {
@@ -216,7 +219,9 @@ func TestWaitForNMActivationInterrupted(t *testing.T) {
 				t.Fatal("state read did not stop")
 			}
 			if stop != "disconnect" {
-				require.Eventually(t, func() bool { return len(connectionNames(t, bus)) == len(before) }, time.Second, time.Millisecond)
+				require.Eventually(t, func() bool {
+					return len(connectionNames(t, bus)) == len(before)
+				}, time.Second, time.Millisecond)
 			}
 		})
 	}

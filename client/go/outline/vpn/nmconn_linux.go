@@ -17,6 +17,7 @@ package vpn
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -68,7 +69,8 @@ func newNMConnection(ctx context.Context, nm gonm.NetworkManager, opts *nmConnec
 	configureTUNProps(props)
 	configureIPv4Props(props, opts)
 	// Skip IPv6 only when the kernel reports it disabled globally.
-	if disabled, err := os.ReadFile("/sys/module/ipv6/parameters/disable"); err == nil && strings.TrimSpace(string(disabled)) == "1" {
+	disabled, err := os.ReadFile("/sys/module/ipv6/parameters/disable")
+	if err == nil && strings.TrimSpace(string(disabled)) == "1" {
 		props["ipv6"] = map[string]interface{}{"method": "disabled"}
 	} else {
 		configureIPv6Props(props, opts)
@@ -98,9 +100,10 @@ func newNMConnection(ctx context.Context, nm gonm.NetworkManager, opts *nmConnec
 	return c, err
 }
 
-// AddAndActivateConnection returns before NetworkManager finishes configuring IP.
+// waitForNMActivation waits for activation to succeed or fail.
+// AddAndActivateConnection returns before IP configuration finishes.
 func waitForNMActivation(ctx context.Context, conn gonm.ActiveConnection) (err error) {
-	// Context cancellation can also interrupt the underlying bus connection.
+	// Return the context error if cancellation interrupts a D-Bus operation.
 	defer func() {
 		if ctx.Err() != nil {
 			err = ctx.Err()
@@ -142,7 +145,7 @@ func waitForNMActivation(ctx context.Context, conn gonm.ActiveConnection) (err e
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-bus.Context().Done():
-			return fmt.Errorf("NetworkManager bus disconnected")
+			return errors.New("NetworkManager bus disconnected")
 		case <-signals:
 		}
 	}
