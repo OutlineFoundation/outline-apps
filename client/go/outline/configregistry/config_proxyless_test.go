@@ -16,6 +16,7 @@ package configregistry
 
 import (
 	"context"
+	"net/netip"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -23,7 +24,8 @@ import (
 )
 
 func TestParseProxyless(t *testing.T) {
-	provider := newTestTransportProvider()
+	listener := &recordingPacketListener{}
+	provider := NewDefaultTransportProvider(&errorStreamDialer{name: "uplink"}, nil, listener)
 
 	node, err := configyaml.ParseConfigYAML(`$type: basic-access`)
 	require.NoError(t, err)
@@ -35,4 +37,11 @@ func TestParseProxyless(t *testing.T) {
 	require.NotNil(t, transportPair.PacketRelay)
 	require.Equal(t, ConnTypeDirect, transportPair.StreamDialer.ConnType)
 	require.Equal(t, ConnTypeDirect, transportPair.PacketRelay.ConnType)
+	_, err = transportPair.DialStream(t.Context(), "proxy.example:443")
+	require.ErrorContains(t, err, "dialer 'uplink' called for address 'proxy.example:443'")
+	sender, _, err := transportPair.PacketRelay.NewAssociation()
+	require.NoError(t, err)
+	defer sender.Close()
+	require.Error(t, sender.SendPacket([]byte("test"), netip.MustParseAddrPort("192.0.2.1:1234")))
+	require.Equal(t, 1, listener.calls)
 }

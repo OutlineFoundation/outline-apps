@@ -15,13 +15,16 @@
 package main
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"net"
+	"net/netip"
 	"syscall"
 
 	"golang.getoutline.org/sdk/transport"
 	"golang.org/x/sys/windows"
+	"localhost/client/go/outline/electron/internal/windns"
 )
 
 // Define missing Windows constants in ws2ipdef.h
@@ -33,8 +36,13 @@ const (
 )
 
 func newBaseDialersWithAdapter(nicIdx int) (transport.StreamDialer, transport.PacketDialer, transport.PacketListener, error) {
-	tcp := newTCPDialerWithAdapter(nicIdx)
-	udp := newUDPDialerWithAdapter(nicIdx)
+	if nicIdx <= 0 {
+		return nil, nil, nil, errors.New("a positive gateway adapter index is required")
+	}
+	lookup := func(ctx context.Context, host string) ([]netip.Addr, error) {
+		return windns.LookupIPv4(ctx, uint32(nicIdx), host)
+	}
+	tcp, udp := windns.WithDNS(newTCPDialerWithAdapter(nicIdx), newUDPDialerWithAdapter(nicIdx), lookup)
 	udpListener := newUDPListenerWithAdapter(nicIdx)
 	return tcp, udp, udpListener, nil
 }
@@ -44,6 +52,9 @@ func newTCPDialerWithAdapter(nicIdx int) transport.StreamDialer {
 	return &transport.TCPDialer{Dialer: net.Dialer{
 		KeepAlive: -1,
 		Control: func(network, address string, conn syscall.RawConn) error {
+			if network != "tcp4" {
+				return net.UnknownNetworkError(network)
+			}
 			var operr error
 			err := conn.Control(func(fd uintptr) {
 				// TODO(ipv6): set IPPROTO_IPV6 when IPv6 is enabled
@@ -55,7 +66,10 @@ func newTCPDialerWithAdapter(nicIdx int) transport.StreamDialer {
 }
 
 func newUDPDialerWithAdapter(nicIdx int) transport.PacketDialer {
-	return &transport.UDPDialer{Dialer: net.Dialer{Control: udpAdapterControl(nicIdx)}}
+	dialer := net.Dialer{Control: udpAdapterControl(nicIdx)}
+	return transport.FuncPacketDialer(func(ctx context.Context, address string) (net.Conn, error) {
+		return dialer.DialContext(ctx, "udp4", address)
+	})
 }
 
 func newUDPListenerWithAdapter(nicIdx int) transport.PacketListener {

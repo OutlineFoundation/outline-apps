@@ -64,6 +64,8 @@ foreach ($name in 'Outline.exe', 'OutlineService.exe', 'smartdnsblock.exe', "$ba
     }
 }
 
+& "$PSScriptRoot/tests/test_endpoint_dns.ps1" -GoArch $goArch -TestDirectory $ArtifactDirectory
+
 # A read-only connection checks the service listener without sending a routing request.
 $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', 'OutlineServicePipe', [IO.Pipes.PipeDirection]::In)
 try {

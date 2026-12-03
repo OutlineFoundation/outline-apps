@@ -132,9 +132,7 @@ export class GoVpnTunnel implements VpnTunnel {
       return;
     }
     if (status === TunnelStatus.CONNECTED) {
-      if (gatewayIndex) {
-        this.gatewayAdapterIndex = gatewayIndex;
-      }
+      this.gatewayAdapterIndex = gatewayIndex;
       if (this.reconnectedListener) {
         this.reconnectedListener();
       }
@@ -143,6 +141,7 @@ export class GoVpnTunnel implements VpnTunnel {
       // *after* we've informed the client we've reconnected.
       void this.updateUdpAndRestartTun2socks();
     } else if (status === TunnelStatus.RECONNECTING) {
+      this.gatewayAdapterIndex = undefined;
       if (this.reconnectingListener) {
         this.reconnectingListener();
       }
@@ -174,6 +173,10 @@ export class GoVpnTunnel implements VpnTunnel {
 
   private startTun2socks(): Promise<void> {
     if (IS_WINDOWS) {
+      // Offline auto-connect keeps the capture routes until an uplink appears.
+      if (!(Number(this.gatewayAdapterIndex) > 0)) {
+        return Promise.resolve();
+      }
       return this.tun2socks.startWindows(
         this.clientConfig,
         this.isUdpEnabled,
@@ -185,6 +188,9 @@ export class GoVpnTunnel implements VpnTunnel {
   }
 
   private async updateUdpAndRestartTun2socks() {
+    if (IS_WINDOWS && !(Number(this.gatewayAdapterIndex) > 0)) {
+      return;
+    }
     try {
       if (IS_WINDOWS) {
         this.isUdpEnabled = await checkUDPConnectivityWindows(

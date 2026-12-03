@@ -104,7 +104,8 @@ namespace OutlineService
 
         private EventLog eventLog;
         private NamedPipeServerStream pipe;
-        private bool isConnected;
+        private readonly object routingLock = new object();
+        private bool routingRequested;
         private string gatewayIp;
         private int gatewayInterfaceIndex;
 
@@ -235,25 +236,28 @@ namespace OutlineService
                 {
                     ServiceResponse response = new ServiceResponse();
                     var request = ReadRequest();
-                    if (request == null)
+                    lock (routingLock)
                     {
-                        response.statusCode = (int)ErrorCode.GenericFailure;
-                    }
-                    else
-                    {
-                        response.action = request.action;
-                        try
-                        {
-                            HandleRequest(request, response);
-                        }
-                        catch (Exception e)
+                        if (request == null)
                         {
                             response.statusCode = (int)ErrorCode.GenericFailure;
-                            response.errorMessage = $"{e.Message} (network config: {beforeNetworkInfo})";
-                            eventLog.WriteEntry($"request failed: {e.Message}", EventLogEntryType.Error);
                         }
+                        else
+                        {
+                            response.action = request.action;
+                            try
+                            {
+                                HandleRequest(request, response);
+                            }
+                            catch (Exception e)
+                            {
+                                response.statusCode = (int)ErrorCode.GenericFailure;
+                                response.errorMessage = $"{e.Message} (network config: {beforeNetworkInfo})";
+                                eventLog.WriteEntry($"request failed: {e.Message}", EventLogEntryType.Error);
+                            }
+                        }
+                        WriteResponse(response);
                     }
-                    WriteResponse(response);
                 }
             }
             catch (Exception e)
@@ -412,7 +416,6 @@ namespace OutlineService
                 GetSystemIpv4Gateway();
 
                 eventLog.WriteEntry($"connecting via gateway at {gatewayIp} on interface {gatewayInterfaceIndex}");
-                this.isConnected = true;
 
                 try
                 {
@@ -448,6 +451,8 @@ namespace OutlineService
             {
                 throw new Exception($"could not redirect IPv4 traffic: {e.Message}");
             }
+            // An offline auto-connect also needs gateway-change notifications.
+            routingRequested = true;
         }
 
         // Undoes and removes as many as possible of the routes and other
@@ -490,7 +495,7 @@ namespace OutlineService
                 eventLog.WriteEntry($"failed to unblock IPv6: {e.Message}", EventLogEntryType.Error);
             }
 
-            this.isConnected = false;
+            routingRequested = false;
 
             try
             {
@@ -881,7 +886,15 @@ namespace OutlineService
         //    think Outline is connected.
         private void NetworkAddressChanged(object sender, EventArgs evt)
         {
-            if (!isConnected)
+            lock (routingLock)
+            {
+                UpdateGateway();
+            }
+        }
+
+        private void UpdateGateway()
+        {
+            if (!routingRequested)
             {
                 eventLog.WriteEntry("network changed but Outline is not connected - doing nothing");
                 return;
