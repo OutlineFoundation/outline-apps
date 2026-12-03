@@ -959,9 +959,9 @@ namespace OutlineService
     internal class ServiceRequest
     {
         [DataMember]
-        internal string action;
+        internal string action { get; set; }
         [DataMember]
-        internal Dictionary<string, string> parameters;
+        internal Dictionary<string, string> parameters { get; set; }
     }
 
     [DataContract]
