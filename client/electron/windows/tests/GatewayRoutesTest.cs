@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
 using System;
 using System.Runtime.InteropServices;
 using OutlineService;
@@ -23,6 +22,8 @@ public static class GatewayRoutesTest
     public static void Run()
     {
         const int tap = 5;
+        // A skipped row used to leave the scan pointer in place. Put two
+        // ineligible rows before the gateways, and a 0.0.0.0/8 route between them.
         var rows = new[] {
             new Row { dwForwardDest = 1, dwForwardMask = uint.MaxValue },
             new Row { dwForwardIfIndex = tap },
@@ -30,6 +31,7 @@ public static class GatewayRoutesTest
             new Row { dwForwardIfIndex = 3, dwForwardMask = 255 }, // 0.0.0.0/8
             new Row { dwForwardIfIndex = 7, dwForwardMetric1 = 10 },
         };
+        // GetIpForwardTable returns a DWORD count followed by contiguous native rows.
         int rowSize = Marshal.SizeOf<Row>();
         var table = Marshal.AllocHGlobal(sizeof(uint) + rows.Length * rowSize);
         try
@@ -43,6 +45,7 @@ public static class GatewayRoutesTest
             {
                 throw new Exception("Missed the lower-metric default gateway after a skipped row");
             }
+            // Expose only the two ineligible rows to exercise the no-gateway case.
             Marshal.WriteInt32(table, 2);
             if (Ipv4RoutingTable.FindDefaultGateway(table, tap) != null)
             {

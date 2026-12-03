@@ -19,6 +19,10 @@ namespace OutlineService
 {
     internal static class Ipv4RoutingTable
     {
+        // Managed layout of MIB_IPFORWARDROW from the Windows SDK's ipmib.h.
+        // GetIpForwardTable returns native memory. The .NET Framework marshaler
+        // needs the row's field order and widths to read it and advance to the next row.
+        // https://learn.microsoft.com/en-us/windows/win32/api/ipmib/ns-ipmib-mib_ipforwardrow
         [StructLayout(LayoutKind.Sequential)]
         internal class MIB_IPFORWARDROW
         {
