@@ -29,9 +29,6 @@ $machine = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
 $driverArch = if ($machine -eq 'Arm64') { 'arm64' } else { 'amd64' }
 $devcon = "./third_party/tap-windows6/bin/$driverArch/devcon.exe"
 $existing = @(Get-NetAdapter -IncludeHidden | ForEach-Object InterfaceGuid)
-$uplink = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.IPv4Address } | Select-Object -First 1
-if (-not $uplink) { throw 'No IPv4 uplink found' }
-$env:OUTLINE_TEST_DNS_UPLINK = $uplink.InterfaceIndex
 $testAdapter = $null
 try {
     & $devcon install "$env:windir/INF/netloop.inf" '*MSLOOP'

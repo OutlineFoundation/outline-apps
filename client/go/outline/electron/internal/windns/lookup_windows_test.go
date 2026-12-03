@@ -75,22 +75,6 @@ func TestIPv4Answers(t *testing.T) {
 	require.Equal(t, []netip.Addr{local, remote}, ipv4Answers(&records[0]))
 }
 
-func TestWindowsLocalMachine(t *testing.T) {
-	uplink := os.Getenv("OUTLINE_TEST_DNS_UPLINK")
-	if uplink == "" {
-		t.Skip("requires the Windows DNS smoke fixture")
-	}
-	index, err := strconv.ParseUint(uplink, 10, 32)
-	require.NoError(t, err)
-	host, err := os.Hostname()
-	require.NoError(t, err)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	ips, err := LookupIPv4(ctx, uint32(index), host)
-	require.NoError(t, err)
-	require.NotEmpty(t, ips)
-}
-
 // The Windows smoke script configures a dedicated adapter with this DNS server.
 // A successful answer for the fresh name must have come from our TCP listener.
 func TestInterfaceDNSOverTCP(t *testing.T) {
@@ -105,22 +89,35 @@ func TestInterfaceDNSOverTCP(t *testing.T) {
 	defer l.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	host := "proxy." + zone + "."
 	addr := netip.MustParseAddr("192.0.2.42")
-	served := make(chan error, 1)
-	go func() {
-		conn, err := l.Accept()
-		if err == nil {
-			defer conn.Close()
-			conn.SetDeadline(time.Now().Add(10 * time.Second))
-			err = serveA(conn, host, addr)
+	// Control both answers. A hosted runner's own hostname is not guaranteed to have an A record.
+	for _, tc := range []struct {
+		host string
+		ip   netip.Addr // An invalid address makes the fixture return NXDOMAIN.
+	}{
+		{"proxy." + zone + ".", addr},
+		{"missing." + zone + ".", netip.Addr{}},
+	} {
+		served := make(chan error, 1)
+		require.NoError(t, l.(*net.TCPListener).SetDeadline(time.Now().Add(5*time.Second)))
+		go func() {
+			conn, err := l.Accept()
+			if err == nil {
+				defer conn.Close()
+				conn.SetDeadline(time.Now().Add(5 * time.Second))
+				err = serveA(conn, tc.host, tc.ip)
+			}
+			served <- err
+		}()
+		ips, lookupErr := LookupIPv4(ctx, uint32(index), tc.host)
+		require.NoError(t, <-served)
+		if tc.ip.IsValid() {
+			require.NoError(t, lookupErr)
+			require.Equal(t, []netip.Addr{tc.ip}, ips)
+		} else {
+			require.ErrorIs(t, lookupErr, windows.DNS_ERROR_RCODE_NAME_ERROR)
 		}
-		served <- err
-	}()
-	ips, lookupErr := LookupIPv4(ctx, uint32(index), host)
-	require.NoError(t, lookupErr)
-	require.NoError(t, <-served)
-	require.Equal(t, []netip.Addr{addr}, ips)
+	}
 	// Hold the next TCP query open and cancel after Windows has sent it.
 	pendingCtx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -172,10 +169,14 @@ func serveA(conn net.Conn, host string, ip netip.Addr) error {
 	q := msg.Questions[0]
 	msg.Header.Response = true
 	msg.Header.RecursionAvailable = true
-	msg.Answers = []dnsmessage.Resource{{
-		Header: dnsmessage.ResourceHeader{Name: q.Name, Type: q.Type, Class: q.Class},
-		Body:   &dnsmessage.AResource{A: ip.As4()},
-	}}
+	if ip.IsValid() {
+		msg.Answers = []dnsmessage.Resource{{
+			Header: dnsmessage.ResourceHeader{Name: q.Name, Type: q.Type, Class: q.Class},
+			Body:   &dnsmessage.AResource{A: ip.As4()},
+		}}
+	} else {
+		msg.Header.RCode = dnsmessage.RCodeNameError
+	}
 	msg.Additionals = nil
 	reply, err := msg.Pack()
 	if err != nil {
