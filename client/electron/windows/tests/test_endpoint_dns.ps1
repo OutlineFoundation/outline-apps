@@ -32,7 +32,7 @@ $env:OUTLINE_TEST_DNS_INDEX = $uplink.InterfaceIndex
 $env:OUTLINE_TEST_DNS_IP = @($uplink.IPv4Address)[0].IPAddress
 $rule = Add-DnsClientNrptRule -Namespace ".$env:OUTLINE_TEST_DNS_ZONE" -NameServers $env:OUTLINE_TEST_DNS_IP -PassThru
 try {
-    & $dnsTest -test.v -test.timeout=1m
+    & $dnsTest '-test.v' '-test.timeout=1m'
     if ($LASTEXITCODE -ne 0) { throw 'Windows DNS tests failed' }
 } finally {
     Remove-DnsClientNrptRule -Name $rule.Name -Force
