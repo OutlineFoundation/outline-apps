@@ -53,11 +53,10 @@ func parseDirectDialerEndpoint[ConnType any](ctx context.Context, config any, ne
 		return nil, fmt.Errorf("failed to create sub-dialer: %w", err)
 	}
 
-	// We need to resolve to the proxy server address before attempting a connection.
-	// This is because we cannot protect the system DNS resolution connection
-	// with our FW_MARK (Linux) or by binding to an interface (Windows). Therefore, as a workaround on Linux and Windows, we resolve the address first.
+	// Linux still prepares direct endpoints before NetworkManager captures DNS.
+	// Windows resolves names in the interface-bound direct dialers at dial time.
 	ipPortStr := dialParams.Address
-	if dialer.ConnType == ConnTypeDirect && (runtime.GOOS == "linux" || runtime.GOOS == "windows") && !testing.Testing() {
+	if dialer.ConnType == ConnTypeDirect && runtime.GOOS == "linux" && !testing.Testing() {
 		ipPort, err := net.ResolveTCPAddr("tcp", ipPortStr)
 		// We ignore the resolved name in case of failures and use the original hostname instead
 		// so that parsing doesn't fail and to allow for recovery if the server becomes resolvable again.
