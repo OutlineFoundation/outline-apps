@@ -126,15 +126,26 @@ func LookupIPv4(ctx context.Context, interfaceIndex uint32, host string) ([]neti
 	if status != 0 {
 		return nil, fmt.Errorf("resolve %q on interface %d: %w", host, interfaceIndex, syscall.Errno(status))
 	}
-	var ips []netip.Addr
-	for record := result.records; record != nil; record = record.Next {
-		const sectionMask, answer = 3, 1
-		if record.Dw&sectionMask == answer && record.Type == windows.DNS_TYPE_A && record.Length == 4 {
-			ips = append(ips, netip.AddrFrom4([4]byte(record.Data[:4])))
-		}
-	}
+	ips := ipv4Answers(result.records)
 	if len(ips) == 0 {
 		return nil, fmt.Errorf("resolve %q on interface %d: %w", host, interfaceIndex, windows.DNS_INFO_NO_RECORDS)
 	}
 	return ips, nil
+}
+
+func ipv4Answers(records *windows.DNSRecord) []netip.Addr {
+	var ips []netip.Addr
+	for record := records; record != nil; record = record.Next {
+		// Windows also returns local-machine answers in the question section.
+		// https://github.com/golang/go/blob/go1.25.5/src/net/lookup_windows.go#L424
+		const sectionMask = 3
+		section := record.Dw & sectionMask
+		if section != windows.DnsSectionAnswer && section != windows.DnsSectionQuestion {
+			continue
+		}
+		if record.Type == windows.DNS_TYPE_A && record.Length == 4 {
+			ips = append(ips, netip.AddrFrom4([4]byte(record.Data[:4])))
+		}
+	}
+	return ips
 }

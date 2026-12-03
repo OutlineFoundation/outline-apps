@@ -30,6 +30,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"golang.org/x/net/dns/dnsmessage"
+	"golang.org/x/sys/windows"
 )
 
 func TestWindowsDNSLayout(t *testing.T) {
@@ -56,8 +57,42 @@ func TestLookupRequiresInterface(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
-// The Windows smoke script directs only this fresh test namespace to the runner
-// itself. A successful answer must have come from our TCP listener.
+func TestIPv4Answers(t *testing.T) {
+	local := netip.MustParseAddr("127.0.0.1")
+	remote := netip.MustParseAddr("192.0.2.7")
+	records := []windows.DNSRecord{
+		{Dw: windows.DnsSectionAdditional, Type: windows.DNS_TYPE_A, Length: 4},
+		{Dw: windows.DnsSectionQuestion, Type: windows.DNS_TYPE_A, Length: 4},
+		{Dw: windows.DnsSectionAuthority, Type: windows.DNS_TYPE_A, Length: 4},
+		{Dw: windows.DnsSectionAnswer, Type: windows.DNS_TYPE_A, Length: 4},
+		{Dw: windows.DnsSectionAnswer, Type: windows.DNS_TYPE_AAAA, Length: 16},
+	}
+	copy(records[1].Data[:], local.AsSlice())
+	copy(records[3].Data[:], remote.AsSlice())
+	for i := 1; i < len(records); i++ {
+		records[i-1].Next = &records[i]
+	}
+	require.Equal(t, []netip.Addr{local, remote}, ipv4Answers(&records[0]))
+}
+
+func TestWindowsLocalMachine(t *testing.T) {
+	uplink := os.Getenv("OUTLINE_TEST_DNS_UPLINK")
+	if uplink == "" {
+		t.Skip("requires the Windows DNS smoke fixture")
+	}
+	index, err := strconv.ParseUint(uplink, 10, 32)
+	require.NoError(t, err)
+	host, err := os.Hostname()
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	ips, err := LookupIPv4(ctx, uint32(index), host)
+	require.NoError(t, err)
+	require.NotEmpty(t, ips)
+}
+
+// The Windows smoke script configures a dedicated adapter with this DNS server.
+// A successful answer for the fresh name must have come from our TCP listener.
 func TestInterfaceDNSOverTCP(t *testing.T) {
 	zone := os.Getenv("OUTLINE_TEST_DNS_ZONE")
 	if zone == "" {

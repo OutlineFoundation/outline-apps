@@ -18,22 +18,45 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-# Send only a fresh test namespace to the local TCP DNS fixture. The runner
-# keeps its normal DNS servers, default route and disconnected VPN.
 $dnsTest = Join-Path $TestDirectory 'windns.test.exe'
 $env:GOARCH = $GoArch
 $env:CGO_ENABLED = '0'
 go test -c -o $dnsTest ./client/go/outline/electron/internal/windns
 if ($LASTEXITCODE -ne 0) { throw 'Could not compile the Windows DNS tests' }
+# Give the test its own adapter and DNS server. The runner keeps its uplink
+# DNS configuration and default route, and Outline stays disconnected.
+$machine = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+$driverArch = if ($machine -eq 'Arm64') { 'arm64' } else { 'amd64' }
+$devcon = "./third_party/tap-windows6/bin/$driverArch/devcon.exe"
+$existing = @(Get-NetAdapter -IncludeHidden | ForEach-Object InterfaceGuid)
 $uplink = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.IPv4Address } | Select-Object -First 1
-if (-not $uplink) { throw 'No IPv4 gateway interface found' }
-$env:OUTLINE_TEST_DNS_ZONE = "outline-$([guid]::NewGuid().ToString('N')).test"
-$env:OUTLINE_TEST_DNS_INDEX = $uplink.InterfaceIndex
-$env:OUTLINE_TEST_DNS_IP = @($uplink.IPv4Address)[0].IPAddress
-$rule = Add-DnsClientNrptRule -Namespace ".$env:OUTLINE_TEST_DNS_ZONE" -NameServers $env:OUTLINE_TEST_DNS_IP -PassThru
+if (-not $uplink) { throw 'No IPv4 uplink found' }
+$env:OUTLINE_TEST_DNS_UPLINK = $uplink.InterfaceIndex
+$testAdapter = $null
 try {
+    & $devcon install "$env:windir/INF/netloop.inf" '*MSLOOP'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not install the Microsoft loopback adapter' }
+    for ($i = 0; $i -lt 30; $i++) {
+        $testAdapter = Get-NetAdapter -IncludeHidden | Where-Object {
+            $_.InterfaceGuid -notin $existing -and $_.InterfaceDescription -like 'Microsoft KM-TEST Loopback Adapter*'
+        } | Select-Object -First 1
+        if ($testAdapter) { break }
+        Start-Sleep -Seconds 1
+    }
+    if (-not $testAdapter) { throw 'Test adapter did not appear' }
+    $index = $testAdapter.InterfaceIndex
+    $env:OUTLINE_TEST_DNS_ZONE = "outline-$([guid]::NewGuid().ToString('N')).test"
+    $env:OUTLINE_TEST_DNS_INDEX = $index
+    $env:OUTLINE_TEST_DNS_IP = '192.0.2.53'
+    Set-NetIPInterface -InterfaceIndex $index -AddressFamily IPv4 -InterfaceMetric 5000 -DadTransmits 0
+    New-NetIPAddress -InterfaceIndex $index -IPAddress $env:OUTLINE_TEST_DNS_IP -PrefixLength 32 -PolicyStore ActiveStore | Out-Null
+    Set-DnsClient -InterfaceIndex $index -RegisterThisConnectionsAddress $false
+    Set-DnsClientServerAddress -InterfaceIndex $index -ServerAddresses $env:OUTLINE_TEST_DNS_IP
     & $dnsTest '-test.v' '-test.timeout=1m'
     if ($LASTEXITCODE -ne 0) { throw 'Windows DNS tests failed' }
 } finally {
-    Remove-DnsClientNrptRule -Name $rule.Name -Force
+    if ($testAdapter) {
+        & $devcon remove "@$($testAdapter.PnPDeviceID)"
+        if ($LASTEXITCODE -ne 0) { throw 'Could not remove the test adapter' }
+    }
 }
