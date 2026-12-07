@@ -102,7 +102,7 @@ func main() {
 
 	// Proxy client config
 	args.keyID = flag.String("keyID", "", "The ID of the key being used")
-	args.clientConfig = flag.String("client", "", "A JSON object containing the client config, UTF8-encoded")
+	args.clientConfig = flag.String("client", "", `A JSON object containing the client config, UTF8-encoded, or "-" to read it from standard input`)
 
 	// Check connectivity of clientConfig and exit
 	args.checkConnectivity = flag.Bool("checkConnectivity", false, "Check the proxy TCP and UDP connectivity and exit.")
@@ -120,7 +120,15 @@ func main() {
 
 	setLogLevel(*args.logLevel)
 
-	if len(*args.clientConfig) == 0 {
+	clientConfigText, err := readClientConfig(*args.clientConfig, os.Stdin)
+	if err != nil {
+		printErrorAndExit(platerrors.PlatformError{
+			Code:    platerrors.InvalidConfig,
+			Message: "failed to read client config",
+			Cause:   platerrors.ToPlatformError(err),
+		}, exitCodeFailure)
+	}
+	if len(clientConfigText) == 0 {
 		printErrorAndExit(platerrors.PlatformError{Code: platerrors.InvalidConfig, Message: "client config missing"}, exitCodeFailure)
 	}
 
@@ -132,7 +140,7 @@ func main() {
 		}
 		clientConfig.TransportParser = configregistry.NewDefaultTransportProvider(tcp, udp, udpListener)
 	}
-	result := clientConfig.New(*args.keyID, *args.clientConfig)
+	result := clientConfig.New(*args.keyID, clientConfigText)
 	if result.Error != nil {
 		printErrorAndExit(result.Error, exitCodeFailure)
 	}

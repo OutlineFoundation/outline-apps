@@ -307,8 +307,11 @@ class GoTun2socks {
     // ./tun2socks.exe \
     //   -tunName outline-tap0 -tunDNS 1.1.1.1,9.9.9.9 \
     //   -tunAddr 10.0.85.2 -tunGw 10.0.85.1 -tunMask 255.255.255.0 \
-    //   -client '{ "transport:" {"host": "127.0.0.1", "port": 1080, "password": "mypassword", "cipher": "chacha20-ietf-poly1035"} }' \
+    //   -client - \
     //   [-dnsFallback] [-checkConnectivity] [-proxyPrefix]
+    //
+    // `-client -` reads the client config from stdin. Large configs exceed the Windows
+    // command-line limit.
 
     args.push('-keyID', this.keyId);
     args.push('-tunName', TUN2SOCKS_TAP_DEVICE_NAME);
@@ -316,13 +319,13 @@ class GoTun2socks {
     args.push('-tunGw', TUN2SOCKS_VIRTUAL_ROUTER_IP);
     args.push('-tunMask', TUN2SOCKS_VIRTUAL_ROUTER_NETMASK);
     args.push('-tunDNS', DNS_RESOLVERS.join(','));
-    args.push('-client', clientConfig);
+    args.push('-client', '-');
     args.push('-logLevel', this.process.isDebugModeEnabled ? 'debug' : 'info');
     if (!isUdpEnabled) {
       args.push('-dnsFallback');
     }
 
-    const whenProcessEnded = this.launchWithAutoRestart(args);
+    const whenProcessEnded = this.launchWithAutoRestart(args, clientConfig);
 
     // Either started successfully, or terminated exceptionally
     return Promise.race([this.whenStarted, whenProcessEnded]);
@@ -340,7 +343,10 @@ class GoTun2socks {
     }));
   }
 
-  private async launchWithAutoRestart(args: string[]): Promise<void> {
+  private async launchWithAutoRestart(
+    args: string[],
+    clientConfig: string
+  ): Promise<void> {
     console.debug('[tun2socks] - starting to route network traffic ...', args);
     let restarting = false;
     let lastError: Error | null = null;
@@ -358,7 +364,7 @@ class GoTun2socks {
         });
       try {
         lastError = null;
-        await this.process.launch(args, false);
+        await this.process.launch(args, false, clientConfig);
         console.info('[tun2socks] - exited with no errors');
       } catch (e) {
         console.error('[tun2socks] - terminated due to:', e);

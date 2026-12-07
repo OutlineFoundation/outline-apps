@@ -69,14 +69,28 @@ export class ChildProcessHelper {
    * It the process exits normally, it will return the stdout string.
    *
    * @param args The args for the process
+   * @param returnStdOut Whether to collect and return the process's stdout.
+   * @param stdin Optional data to write to the process's stdin, which is then closed.
    */
-  async launch(args: string[], returnStdOut: boolean = true): Promise<string> {
+  async launch(
+    args: string[],
+    returnStdOut: boolean = true,
+    stdin?: string
+  ): Promise<string> {
     if (this.childProcess) {
       throw new Error(
         `subprocess ${this.processName} has already been launched`
       );
     }
     this.childProcess = spawn(this.path, args);
+    if (stdin !== undefined) {
+      // If the process exits before reading its input, the write fails with EPIPE. The exit handler
+      // below reports the failure, so this error only needs logging.
+      this.childProcess.stdin?.on('error', e => {
+        console.warn(`[${this.processName}] - failed to write stdin:`, e);
+      });
+      this.childProcess.stdin?.end(stdin);
+    }
     return (this.waitProcessToExit = new Promise<string>((resolve, reject) => {
       let stdErrJSON = '';
       let stdOutStr = '';
