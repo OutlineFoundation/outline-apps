@@ -37,7 +37,7 @@ export function checkUDPConnectivity(
   debugMode: boolean = false
 ): Promise<boolean> {
   return checkUDPConnectivityWithArgs(
-    ['-client', '-', '-checkConnectivity'],
+    ['-checkConnectivity'],
     clientConfig,
     debugMode
   );
@@ -60,14 +60,14 @@ export function checkUDPConnectivityWindows(
   adapterIndex: string,
   debugMode: boolean = false
 ): Promise<boolean> {
-  const args = ['-client', '-', '-checkConnectivity'];
+  const args = ['-checkConnectivity'];
   if (adapterIndex) {
     args.push('-adapterIndex', adapterIndex);
   }
   return checkUDPConnectivityWithArgs(args, clientConfig, debugMode);
 }
 
-// The client config goes through stdin: large configs exceed the Windows command-line limit.
+// tun2socks reads the client config from stdin.
 async function checkUDPConnectivityWithArgs(
   args: string[],
   clientConfig: string,

@@ -307,11 +307,7 @@ class GoTun2socks {
     // ./tun2socks.exe \
     //   -tunName outline-tap0 -tunDNS 1.1.1.1,9.9.9.9 \
     //   -tunAddr 10.0.85.2 -tunGw 10.0.85.1 -tunMask 255.255.255.0 \
-    //   -client - \
-    //   [-dnsFallback] [-checkConnectivity] [-proxyPrefix]
-    //
-    // `-client -` reads the client config from stdin. Large configs exceed the Windows
-    // command-line limit.
+    //   [-dnsFallback] [-checkConnectivity] [-proxyPrefix] < client-config.json
 
     args.push('-keyID', this.keyId);
     args.push('-tunName', TUN2SOCKS_TAP_DEVICE_NAME);
@@ -319,7 +315,6 @@ class GoTun2socks {
     args.push('-tunGw', TUN2SOCKS_VIRTUAL_ROUTER_IP);
     args.push('-tunMask', TUN2SOCKS_VIRTUAL_ROUTER_NETMASK);
     args.push('-tunDNS', DNS_RESOLVERS.join(','));
-    args.push('-client', '-');
     args.push('-logLevel', this.process.isDebugModeEnabled ? 'debug' : 'info');
     if (!isUdpEnabled) {
       args.push('-dnsFallback');
