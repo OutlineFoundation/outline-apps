@@ -47,6 +47,8 @@
   "dns-custom-server": "Custom server URL",
   "dns-select-description": "Outline Basic Access protects you from DNS attacks. Choose which DNS over HTTPs server you’d like to use. <a src='TODO'>Learn more (TBD)</a>",
   "dns-select-title": "Select DNS Server",
+  "donate": "Support us",
+  "donate-prompt": "Outline is run by a small team. A donation to the Outline Foundation pays for the security updates and maintenance that keep Outline free and open source.",
   "email-feedback-input": "Email address (optional)",
   "enable": "Enable",
   "error-connection-configuration": "Invalid configuration. Screenshot the error details and send them to your access key provider.",

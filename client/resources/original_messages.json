@@ -242,6 +242,14 @@
     "description": "The title for the DNS server selection dialog.",
     "message": "Select DNS Server"
   },
+  "donate": {
+    "description": "The text for a main menu item and for a link on the About page. Both open the Outline Foundation's donation page in a web browser. On the About page it follows the 'donate_prompt' message.",
+    "message": "Support us"
+  },
+  "donate_prompt": {
+    "description": "This string appears at the bottom of the About page. It explains why a donation to the Outline Foundation matters and is followed by the 'donate' link.",
+    "message": "Outline is run by a small team. A donation to the Outline Foundation pays for the security updates and maintenance that keep Outline free and open source."
+  },
   "email_feedback_input": {
     "description": "The hint text for a textbox for the user's email address when sending feedback. The email address is not a required field in the form.",
     "message": "Email address (optional)"
