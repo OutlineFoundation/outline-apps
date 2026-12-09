@@ -36,6 +36,8 @@
   "disconnect-button-label": "Desconectar",
   "disconnected-server-state": "Desconectado",
   "disconnecting-server-state": "Desconectando…",
+  "donate": "Apóyanos",
+  "donate-prompt": "Outline es dirigido por un equipo pequeño. Donar a la Fundación Outline cubre las actualizaciones de seguridad y el mantenimiento para que Outline sea gratuito y de código abierto.",
   "email-feedback-input": "Dirección de correo electrónico (opcional)",
   "error-connection-configuration": "La configuración no es válida. Toma una captura de pantalla de los detalles del error y envíalos a tu proveedor de claves de acceso.",
   "error-connection-configuration-fetch": "No se pudo descargar la configuración del servidor. Toma una captura de pantalla de los detalles del error y envíalos a tu proveedor de claves de acceso.",

@@ -27,6 +27,7 @@ export class RootNavigation extends LitElement {
   @property({type: String}) align: 'left' | 'right';
   @property({type: String}) dataCollectionPageUrl: string;
   @property({type: Boolean}) showAppearanceView: boolean = false;
+  @property({type: String}) donateUrl: string = '';
 
   static styles = css`
     :host {
@@ -232,6 +233,16 @@ export class RootNavigation extends LitElement {
             <md-icon slot="start">info</md-icon>
             ${this.localize('about-page-title')}
           </md-list-item>
+          ${this.donateUrl
+            ? html`<md-list-item>
+                <md-ripple></md-ripple>
+                <md-icon slot="start">favorite</md-icon>
+                <a href="${this.donateUrl}">
+                  <span>${this.localize('donate')}</span>
+                  <md-icon id="open-in-new-icon">open_in_new</md-icon>
+                </a>
+              </md-list-item>`
+            : nothing}
           <md-list-item>
             <md-ripple></md-ripple>
             <md-icon slot="start">help</md-icon>

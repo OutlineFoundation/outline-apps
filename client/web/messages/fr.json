@@ -36,6 +36,8 @@
   "disconnect-button-label": "Déconnecter",
   "disconnected-server-state": "Déconnecté",
   "disconnecting-server-state": "Déconnexion…",
+  "donate": "Soutenez-nous",
+  "donate-prompt": "Outline est géré par une petite équipe. Un don à la Fondation Outline finance les mises à jour de sécurité et la maintenance qui permettent à Outline de rester gratuit et open source.",
   "email-feedback-input": "Adresse e-mail (facultatif)",
   "error-connection-configuration": "Configuration non valide. Faites une capture d'écran des détails de l'erreur et envoyez-les au fournisseur de votre clé d'accès.",
   "error-connection-configuration-fetch": "Échec du téléchargement de la configuration du serveur. Faites une capture d'écran des détails de l'erreur et envoyez-les au fournisseur de votre clé d'accès.",

@@ -11,7 +11,7 @@
   limitations under the License.
 */
 
-import {LitElement, html, css} from 'lit';
+import {LitElement, html, css, nothing} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 
 import outlineDarkLogo from '../../assets/brand-logo-dark.png';
@@ -26,6 +26,7 @@ export class AboutView extends LitElement {
   ) => string;
   @property({type: String}) version!: string;
   @property({type: String}) build!: string;
+  @property({type: String}) donateUrl: string = '';
 
   static styles = css`
     :host {
@@ -80,11 +81,21 @@ export class AboutView extends LitElement {
 
     footer {
       margin: 48px 0 36px 0;
+      padding: 0 24px;
       text-align: center;
     }
 
-    footer img {
-      width: 120px;
+    footer p {
+      color: var(--outline-label-color);
+      font-size: 14px;
+      line-height: 20px;
+      margin: 0;
+    }
+
+    footer a {
+      display: block;
+      margin: 4px auto 0;
+      width: fit-content;
     }
   `;
 
@@ -116,6 +127,14 @@ export class AboutView extends LitElement {
           )}
         ></section>
       </article>
+      ${this.donateUrl
+        ? html`<footer>
+            <p>
+              ${this.localize('donate-prompt')}
+              <a href="${this.donateUrl}">${this.localize('donate')}</a>
+            </p>
+          </footer>`
+        : nothing}
     `;
   }
 }
