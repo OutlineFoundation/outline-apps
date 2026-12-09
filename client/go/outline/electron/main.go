@@ -23,17 +23,18 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
 
+	_ "github.com/eycorsican/go-tun2socks/common/log/simple" // Register a simple logger.
+	"github.com/eycorsican/go-tun2socks/tun"
 	"localhost/client/go/outline"
 	"localhost/client/go/outline/configregistry"
 	"localhost/client/go/outline/connectivity"
 	"localhost/client/go/outline/platerrors"
 	"localhost/client/go/outline/vpn"
-	_ "github.com/eycorsican/go-tun2socks/common/log/simple" // Register a simple logger.
-	"github.com/eycorsican/go-tun2socks/tun"
 )
 
 // tun2socks exit codes. Must be kept in sync with definitions in "go_vpn_tunnel.ts"
@@ -100,7 +101,7 @@ func main() {
 	args.dnsFallback = flag.Bool("dnsFallback", false, "Enable DNS fallback over TCP (overrides the UDP handler).")
 
 	// Windows Network Adapter Index
-	args.adapterIndex = flag.Int("adapterIndex", -1, "Windows network adapter index for proxy connection")
+	args.adapterIndex = flag.Int("adapterIndex", 0, "Windows uplink interface index (required when forwarding)")
 
 	// Proxy client config
 	args.keyID = flag.String("keyID", "", "The ID of the key being used")
@@ -134,7 +135,8 @@ func main() {
 	}
 
 	clientConfig := outline.ClientConfig{}
-	if *args.adapterIndex >= 0 {
+	// Only the initial connectivity check runs before Windows enables capture.
+	if *args.adapterIndex != 0 || (runtime.GOOS == "windows" && !*args.checkConnectivity) {
 		tcp, udp, udpListener, err := newBaseDialersWithAdapter(*args.adapterIndex)
 		if err != nil {
 			printErrorAndExit(err, exitCodeFailure)

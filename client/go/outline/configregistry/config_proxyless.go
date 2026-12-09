@@ -40,32 +40,24 @@ func randomSplitLength() int {
 	return splitLength
 }
 
-func NewProxylessTransportPairSubParser(parseSD configyaml.ParseFunc[*Dialer[transport.StreamConn]]) func(ctx context.Context, input map[string]any) (*TransportPair, error) {
-	return func(ctx context.Context, input map[string]any) (*TransportPair, error) {
-		return parseProxylessTransportPair(ctx, input, parseSD)
+func NewProxylessTransportPairSubParser(directSD *Dialer[transport.StreamConn], directPL *PacketListener) func(context.Context, map[string]any) (*TransportPair, error) {
+	return func(_ context.Context, configMap map[string]any) (*TransportPair, error) {
+		var config BasicAccessConfig
+		if err := configyaml.MapToAny(configMap, &config); err != nil {
+			return nil, fmt.Errorf("invalid config format: %w", err)
+		}
+		sd, err := getDirectComponent(directSD, "stream dialer")
+		if err != nil {
+			return nil, err
+		}
+		pl, err := getDirectComponent(directPL, "packet listener")
+		if err != nil {
+			return nil, err
+		}
+		fragSD, err := tlsfrag.NewFixedLenStreamDialer(transport.FuncStreamDialer(sd.Dial), randomSplitLength())
+		if err != nil {
+			return nil, fmt.Errorf("failed to create StreamDialer: %w", err)
+		}
+		return wrapTransportPairWithOutlineDNS(&Dialer[transport.StreamConn]{sd.ConnectionProviderInfo, fragSD.DialStream}, pl)
 	}
-}
-
-func parseProxylessTransportPair(ctx context.Context, configMap map[string]any, _ configyaml.ParseFunc[*Dialer[transport.StreamConn]]) (*TransportPair, error) {
-	// TODO: use the streamDialers.Parse parser for the DNS config
-
-	var config BasicAccessConfig
-	if err := configyaml.MapToAny(configMap, &config); err != nil {
-		return nil, fmt.Errorf("invalid config format: %w", err)
-	}
-
-	splitLength := randomSplitLength()
-
-	fragSD, err := tlsfrag.NewFixedLenStreamDialer(&transport.TCPDialer{}, splitLength)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create StreamDialer: %w", err)
-	}
-
-	pl := &PacketListener{ConnectionProviderInfo{ConnTypeDirect, ""}, &transport.UDPListener{}}
-	sd := &Dialer[transport.StreamConn]{
-		ConnectionProviderInfo: ConnectionProviderInfo{ConnType: ConnTypeDirect},
-		Dial:                   fragSD.DialStream,
-	}
-
-	return wrapTransportPairWithOutlineDNS(sd, pl)
 }

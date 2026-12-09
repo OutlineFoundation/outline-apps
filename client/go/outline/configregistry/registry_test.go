@@ -22,9 +22,9 @@ import (
 	"net/netip"
 	"testing"
 
-	"localhost/client/go/configyaml"
-	"golang.getoutline.org/sdk/transport"
 	"github.com/stretchr/testify/require"
+	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/configyaml"
 )
 
 func newTestTransportProvider() *configyaml.TypeParser[*TransportPair] {
@@ -208,6 +208,7 @@ func TestParseDirectUnsupportedWhenNotProvided(t *testing.T) {
 		name   string
 		config string
 	}{
+		{"basic access", `{$type: basic-access}`},
 		{"explicit stream dialer", `{$type: tcpudp, tcp: {$type: direct}, udp: null}`},
 		{"implicit stream dialer", `{$type: tcpudp, tcp: null, udp: null}`},
 		{"explicit packet listener", `{$type: tcpudp, tcp: {$type: block}, udp: {$type: direct}}`},
