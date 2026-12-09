@@ -707,12 +707,14 @@ export class AppRoot extends mixinBehaviors(
    * `app-localize-resources-loaded` once the translations are in place, like
    * AppLocalizeBehavior.loadResources does, or `app-localize-resources-error` on failure.
    *
+   * Only the most recent call takes effect: if another language is requested while this one is
+   * still loading, this call is dropped without changing the UI or firing an event.
+   *
    * @param {string} languageCode The language code to switch to, eg 'en'
    */
   async setLanguage(languageCode) {
-    const direction = this.LANGUAGES_AVAILABLE[languageCode].dir;
-    globalThis.document.documentElement.setAttribute('dir', direction);
-    this.$.drawer.align = direction === 'ltr' ? 'left' : 'right';
+    const requestId = (this._languageRequestId ?? 0) + 1;
+    this._languageRequestId = requestId;
 
     let english, translated;
     try {
@@ -723,6 +725,9 @@ export class AppRoot extends mixinBehaviors(
           : this._fetchMessages(languageCode),
       ]);
     } catch (e) {
+      if (requestId !== this._languageRequestId) {
+        return;
+      }
       console.error(e);
       this.fire(
         'app-localize-resources-error',
@@ -731,6 +736,16 @@ export class AppRoot extends mixinBehaviors(
       );
       return;
     }
+    if (requestId !== this._languageRequestId) {
+      return;
+    }
+
+    // The direction is applied with the language, not before the messages load, so the text and
+    // its direction always belong to the same language.
+    const direction = this.LANGUAGES_AVAILABLE[languageCode].dir;
+    globalThis.document.documentElement.setAttribute('dir', direction);
+    this.$.drawer.align = direction === 'ltr' ? 'left' : 'right';
+
     // Set both at once so the UI never renders with a language that has no resources yet.
     // `language` is a computed property, which Polymer treats as read-only, so setProperties
     // must be told to set read-only properties too.
