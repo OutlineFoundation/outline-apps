@@ -6,6 +6,7 @@
   "add-access-key-dialog-header": "Add VPN access key",
   "add-access-key-dialog-help-text": "Need a new access key? Create one at {openLink}our website{closeLink}.",
   "add-access-key-dialog-label": "Paste access key here",
+  "add-access-key-dialog-validation-error-text": "Could not check the access key because of an app error: {message}",
   "appearance-dark": "Dark",
   "appearance-light": "Light",
   "appearance-page-title": "Appearance",

@@ -132,10 +132,25 @@ export async function parseAccessKey(
 
     throw new TypeError('Access Key is not a ss:// or ssconf:// URL');
   } catch (e) {
-    throw new errors.InvalidServiceConfiguration('Invalid static access key.', {
-      cause: e,
-    });
+    if (isAccessKeyError(e)) {
+      throw new errors.InvalidServiceConfiguration(
+        'Invalid static access key.',
+        {cause: e}
+      );
+    }
+    // Any other failure (e.g. the native backend could not be loaded) is not a
+    // problem with the key itself, so it must not be reported as one.
+    throw e;
   }
+}
+
+/** Whether the error means the access key itself is malformed or rejected. */
+function isAccessKeyError(e: unknown): boolean {
+  return (
+    e instanceof TypeError ||
+    e instanceof errors.ServerUrlInvalid ||
+    e instanceof errors.InvalidServiceConfiguration
+  );
 }
 
 /**
