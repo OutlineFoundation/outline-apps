@@ -27,7 +27,6 @@ import (
 	"syscall"
 	"time"
 
-	_ "github.com/OutlineFoundation/go-tun2socks/common/log/simple" // Register a simple logger.
 	"github.com/OutlineFoundation/go-tun2socks/tun"
 	"localhost/client/go/outline"
 	"localhost/client/go/outline/configregistry"
