@@ -37,7 +37,8 @@ export function checkUDPConnectivity(
   debugMode: boolean = false
 ): Promise<boolean> {
   return checkUDPConnectivityWithArgs(
-    ['-client', clientConfig, '-checkConnectivity'],
+    ['-checkConnectivity'],
+    clientConfig,
     debugMode
   );
 }
@@ -59,22 +60,24 @@ export function checkUDPConnectivityWindows(
   adapterIndex: string,
   debugMode: boolean = false
 ): Promise<boolean> {
-  const args = ['-client', clientConfig, '-checkConnectivity'];
+  const args = ['-checkConnectivity'];
   if (adapterIndex) {
     args.push('-adapterIndex', adapterIndex);
   }
-  return checkUDPConnectivityWithArgs(args, debugMode);
+  return checkUDPConnectivityWithArgs(args, clientConfig, debugMode);
 }
 
+// tun2socks reads the client config from stdin.
 async function checkUDPConnectivityWithArgs(
   args: string[],
+  clientConfig: string,
   debugMode: boolean
 ): Promise<boolean> {
   const tun2socks = new ChildProcessHelper(pathToEmbeddedTun2socksBinary());
   tun2socks.isDebugModeEnabled = debugMode;
 
   console.debug('[tun2socks] - checking connectivity ...', args);
-  const output = await tun2socks.launch(args);
+  const output = await tun2socks.launch(args, true, clientConfig);
 
   // Only parse the first line, because sometimes Windows Crypto API adds warnings to stdout.
   const outObj = JSON.parse(output.split('\n')[0]);
