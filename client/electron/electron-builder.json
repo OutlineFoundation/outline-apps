@@ -42,6 +42,9 @@
       "signingHashAlgorithms": [
         "sha256"
       ]
-    }
+    },
+    "signExts": [
+      ".dll"
+    ]
   }
 }
