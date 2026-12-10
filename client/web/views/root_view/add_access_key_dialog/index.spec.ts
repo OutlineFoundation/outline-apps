@@ -68,4 +68,52 @@ describe('AddAccessKeyDialog', () => {
       }).not.toThrow();
     });
   });
+
+  describe('validator failures', () => {
+    const errorText = () =>
+      el
+        .shadowRoot!.querySelector('md-filled-text-field')!
+        .getAttribute('error-text');
+    const confirmDisabled = () =>
+      el
+        .shadowRoot!.querySelector('md-filled-button')!
+        .hasAttribute('disabled');
+
+    it('reports an invalid key when the validator returns false', async () => {
+      el.setAttribute('accesskey', 'not-a-key');
+      await nextFrame();
+      expect(errorText()).toEqual(localize('add-access-key-dialog-error-text'));
+      expect(confirmDisabled()).toBeTrue();
+    });
+
+    it('reports the failure when the validator throws', async () => {
+      validatorSpy.and.rejectWith(
+        new Error('Internal service error', {
+          cause: new Error('cannot load backend.dll'),
+        })
+      );
+      el.setAttribute('accesskey', VALID_ACCESS_KEY);
+      await nextFrame();
+      expect(errorText()).toEqual(
+        localize(
+          'add-access-key-dialog-validation-error-text',
+          'message',
+          'Internal service error: cannot load backend.dll'
+        )
+      );
+      expect(errorText()).not.toContain('Invalid access key');
+      expect(confirmDisabled()).toBeTrue();
+    });
+
+    it('clears the failure once the validator succeeds again', async () => {
+      validatorSpy.and.rejectWith(new Error('transient failure'));
+      el.setAttribute('accesskey', VALID_ACCESS_KEY);
+      await nextFrame();
+      validatorSpy.and.callFake(accessKeyValidator);
+      el.setAttribute('accesskey', `${VALID_ACCESS_KEY}2`);
+      await nextFrame();
+      expect(errorText()).toEqual(localize('add-access-key-dialog-error-text'));
+      expect(confirmDisabled()).toBeFalse();
+    });
+  });
 });

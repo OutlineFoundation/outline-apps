@@ -52,6 +52,16 @@
     "description": "The label for a text box where the user can paste an access key to add a new server.",
     "message": "Paste access key here"
   },
+  "add_access_key_dialog_validation_error_text": {
+    "description": "An error message shown when the app could not check the access key because of an internal failure (not because the key is wrong). $MESSAGE$ is the technical error message.",
+    "message": "Could not check the access key because of an app error: $MESSAGE$",
+    "placeholders": {
+      "MESSAGE": {
+        "content": "{message}",
+        "example": "Internal service error: The specified module could not be found."
+      }
+    }
+  },
   "appearance_dark": {
     "description": "The text for a main menu item that takes the user to a page to set the application appearance to dark mode.",
     "message": "Dark"
