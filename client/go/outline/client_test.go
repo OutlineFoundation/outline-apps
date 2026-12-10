@@ -19,6 +19,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"runtime"
 	"testing"
 	"time"
 
@@ -342,7 +343,52 @@ reporter:
 	require.Equal(t, 24*time.Hour, result.Client.reporter.(*reporting.HTTPReporter).Interval)
 }
 
-// TODO(fortuna): TEST enable_cookies
+const cookiesReporterConfig = `
+transport:
+  $type: tcpudp
+  tcp:
+      $type: shadowsocks
+      endpoint: example.com:80
+      <<: &cipher
+        cipher: chacha20-ietf-poly1305
+        secret: SECRET
+  udp:
+      $type: shadowsocks
+      endpoint: example.com:53
+      <<: *cipher
+reporter:
+  $type: http
+  request:
+    url: https://your-callback-server.com/outline_callback
+  interval: 24h
+  enable_cookies: true`
+
+func Test_UsageReporting_CookiesInDefaultDataDir(t *testing.T) {
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
+		t.Skip("mobile platforms have no default data directory")
+	}
+	// Point os.UserConfigDir at a temporary directory on every desktop platform.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("AppData", home)
+	userDir, err := os.UserConfigDir()
+	require.NoError(t, err)
+
+	result := (&ClientConfig{}).New("key-1", cookiesReporterConfig)
+	require.Nil(t, result.Error, "Got %v", result.Error)
+	require.NotNil(t, result.Client.reporter.(*reporting.HTTPReporter).HttpClient.Jar)
+	// Same directory that handleEraseServiceStorage removes.
+	require.DirExists(t, path.Join(userDir, "org.getoutline.client", "services", "key-1"))
+}
+
+func Test_UsageReporting_CookiesInDataDir(t *testing.T) {
+	dataDir := t.TempDir()
+	result := (&ClientConfig{DataDir: dataDir}).New("key-1", cookiesReporterConfig)
+	require.Nil(t, result.Error, "Got %v", result.Error)
+	require.NotNil(t, result.Client.reporter.(*reporting.HTTPReporter).HttpClient.Jar)
+	require.DirExists(t, path.Join(dataDir, "services", "key-1"))
+}
 
 func Test_ParseReporter(t *testing.T) {
 	config := `
