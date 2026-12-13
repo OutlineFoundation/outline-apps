@@ -366,6 +366,7 @@ async function tearDownAutoLaunch() {
   }
 }
 
+// Chain start and stop requests to keep VPN calls and auto-launch updates in order.
 let vpnChange = Promise.resolve();
 
 function changeVpn(operation: () => Promise<void>) {
@@ -423,7 +424,7 @@ function main() {
 
     await onVpnStateChanged(setUiTunnelStatus);
     if (IS_WINDOWS) {
-      // Preserve event order across asynchronous native calls.
+      // Chain promises to preserve event order across asynchronous native calls.
       let powerChange = Promise.resolve();
       const notify = (method: string) => {
         powerChange = powerChange
