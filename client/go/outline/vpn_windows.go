@@ -50,6 +50,9 @@ type vpnAPI struct {
 	session *windowsSession
 }
 
+// Establish stops any previous session and waits for the new session's initial
+// forwarding setup. A manual start needs a working uplink. An automatic restore
+// can return while the session is still waiting for a gateway or retrying setup.
 func (api *vpnAPI) Establish(input string) error {
 	req, err := parseEstablishRequest(input)
 	if err != nil {
@@ -82,12 +85,16 @@ func (api *vpnAPI) Establish(input string) error {
 	}
 }
 
+// Close cancels the active session and waits for forwarding and routing cleanup.
+// Closing an idle controller succeeds.
 func (api *vpnAPI) Close() error {
 	api.mu.Lock()
 	defer api.mu.Unlock()
 	return api.stopLocked()
 }
 
+// stopLocked keeps the session handle on timeout or reset failure so a later
+// Close or Establish can finish cleanup. The caller holds api.mu.
 func (api *vpnAPI) stopLocked() error {
 	s := api.session
 	if s == nil {
@@ -108,6 +115,8 @@ func (api *vpnAPI) stopLocked() error {
 	return nil
 }
 
+// SetSuspended posts the latest desired power state to the active session.
+// The forwarding loop applies it asynchronously. An idle controller ignores it.
 func (api *vpnAPI) SetSuspended(suspended bool) {
 	api.mu.Lock()
 	defer api.mu.Unlock()
@@ -120,6 +129,7 @@ func (api *vpnAPI) SetSuspended(suspended bool) {
 	}
 }
 
+// status notifies Electron once per transition, including reconnects on the same ID.
 func (s *windowsSession) status(state vpn.ConnectionStatus) {
 	if state != s.state {
 		s.state = state
@@ -137,7 +147,7 @@ func dialRouting(ctx context.Context) (*routingPipe, error) {
 	return openRoutingPipe(c), nil
 }
 
-// A service restart can break the original pipe with routes still installed.
+// resetAfterPipeLoss opens a fresh pipe to remove routes left by a broken session.
 func resetAfterPipeLoss() error {
 	p, err := dialRouting(context.Background())
 	if err != nil {
@@ -147,6 +157,8 @@ func resetAfterPipeLoss() error {
 	return p.reset()
 }
 
+// run checks connectivity for manual starts, configures routing through
+// OutlineService, and requests a routing reset when the session exits.
 func (s *windowsSession) run(ctx context.Context) error {
 	if !s.req.IsAutoConnect {
 		c, err := new(ClientConfig).new(s.req.VPN.ID, s.req.Client)
@@ -183,6 +195,9 @@ func (s *windowsSession) run(ctx context.Context) error {
 	return s.forwardOnUplink(ctx, r, p.replies)
 }
 
+// forwardOnUplink keeps the routing session open across gateway and power
+// changes. It stops and joins the old packet workers before starting a new
+// forwarder, waiting for an uplink and a resumed machine as needed.
 func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingReply, replies <-chan routingReply) error {
 	var forwarding *vpn.Forwarder
 	var ended <-chan struct{}
@@ -260,6 +275,9 @@ func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingRep
 	}
 }
 
+// startForwarding binds a new client to the selected uplink and starts copying
+// packets between TAP and the proxy. The caller closes the forwarder and ends
+// the client session before replacing them.
 func (s *windowsSession) startForwarding(index int) (*vpn.Forwarder, *Client, error) {
 	cfg := ClientConfig{TransportParser: configregistry.NewDefaultTransportProvider(newTCPDialerWithAdapter(index), newUDPDialerWithAdapter(index), newUDPListenerWithAdapter(index))}
 	client, err := s.req.startClient(&cfg)

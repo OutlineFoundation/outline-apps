@@ -18,6 +18,11 @@ import {
   TunnelStatus,
 } from '../web/app/outline_server_repository/vpn';
 
+/**
+ * Ask Go to establish the requested tunnel. During startup restore on Windows,
+ * the call can succeed while waiting for a gateway. The state callback reports
+ * when forwarding is active.
+ */
 export async function establishVpn(
   tsRequest: StartRequestJson,
   isAutoConnect: boolean
@@ -57,6 +62,7 @@ export async function establishVpn(
   await invokeGoMethod('EstablishVPN', JSON.stringify(goRequest));
 }
 
+/** Wait for Go to stop the active VPN and release its network resources. */
 export async function closeVpn(): Promise<void> {
   await invokeGoMethod('CloseVPN', '');
 }
@@ -64,13 +70,8 @@ export async function closeVpn(): Promise<void> {
 export type VpnStateChangeCallback = (status: TunnelStatus, id: string) => void;
 
 /**
- * Registers a callback function to be invoked when the VPN state changes.
- *
- * @param cb - The callback function to be invoked when the VPN state changes.
- *             The callback will receive the VPN connection ID as well as the new status.
- *
- * @remarks The caller should subscribe to this event **only once**.
- *          Use the `id` parameter in the callback to identify the firing VPN connection.
+ * Subscribe once at startup, before restoring a session. The callback receives
+ * the UI status and tunnel ID for each native transition across sessions.
  */
 export async function onVpnStateChanged(
   cb: VpnStateChangeCallback

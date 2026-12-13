@@ -12,6 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+/**
+ * Desktop VPN session lifecycle
+ *
+ * At startup, Electron main subscribes to Go's state changes and restores the
+ * saved connection request, if present. A user connect starts or replaces the
+ * native session and saves the request after a successful start. Go reports
+ * changes to the window and tray. On Windows the same routing session can
+ * pause forwarding during sleep or uplink loss and resume on a new gateway.
+ * Disconnect and explicit Quit close the session before clearing the saved
+ * request. Closing the window hides it and leaves the session running.
+ */
+
 // Directly import @sentry/electron main process code.
 // See: https://docs.sentry.io/platforms/javascript/guides/electron/#webpack-configuration
 import * as os from 'os';
@@ -309,8 +321,7 @@ function createTrayIconImage(imageName: string) {
   return image;
 }
 
-// Signals that the app is quitting and quits the app. This is necessary because we override the
-// window 'close' event to support minimizing to the system tray.
+// Explicit Quit waits for the queued disconnect and lets the window close.
 async function quitApp() {
   isAppQuitting = true;
   await stopVpn();
@@ -339,8 +350,8 @@ function interceptShadowsocksLink(argv: string[]) {
   }
 }
 
-// Set the app to launch at startup to connect automatically in case of a shutdown while
-// proxying.
+// Remember a successful manual connection for the next launch. On Windows,
+// also start the app at login so it can restore the session.
 async function setupAutoLaunch(request: StartRequestJson): Promise<void> {
   try {
     await tunnelStore.save(request);
@@ -355,6 +366,7 @@ async function setupAutoLaunch(request: StartRequestJson): Promise<void> {
   }
 }
 
+// Disable launch at login on Windows and forget the saved connection request.
 async function tearDownAutoLaunch() {
   try {
     if (IS_WINDOWS) {
@@ -369,12 +381,18 @@ async function tearDownAutoLaunch() {
 // Chain start and stop requests to keep VPN calls and auto-launch updates in order.
 let vpnChange = Promise.resolve();
 
+/**
+ * Runs a start, restore, or stop after the previous queued operation settles.
+ * The caller receives its own operation's result. Only the queue catches the
+ * rejection so the next request can still run after a failure.
+ */
 function changeVpn(operation: () => Promise<void>) {
   const result = vpnChange.then(operation);
   vpnChange = result.catch(() => {});
   return result;
 }
 
+// Queue the disconnect. Clear the restore settings only after Go closes the VPN.
 async function stopVpn() {
   return changeVpn(async () => {
     await closeVpn();
@@ -382,6 +400,7 @@ async function stopVpn() {
   });
 }
 
+// Send the tunnel ID and status to the renderer and update the tray icon.
 function setUiTunnelStatus(status: TunnelStatus, tunnelId: string) {
   // TODO: refactor channel name and namespace to a constant
   const event = 'outline-ipc-proxy-status';
@@ -441,8 +460,7 @@ function main() {
     try {
       requestAtShutdown = await tunnelStore.load();
     } catch (e) {
-      // No tunnel at shutdown, or failure - either way, no need to start.
-      // TODO: Instead of quitting, how about creating the system tray icon?
+      // Continue startup without a VPN if the restore request is missing or unreadable.
       console.warn('Could not load active tunnel: ', e);
       await tunnelStore.clear();
     }
@@ -500,7 +518,8 @@ function main() {
       // TODO(fortuna): move all other IPCs here.
       switch (method) {
         case 'StartProxying': {
-          // Connects to a proxy server specified by a config.
+          // Connect manually. If establishment fails, clean up the session and
+          // its restore settings before releasing the queue to the next request.
           //
           // If any issues occur, an Error will be thrown, which you can try-catch around
           // `ipcRenderer.invoke`. But you should avoid depending on the specific error type.

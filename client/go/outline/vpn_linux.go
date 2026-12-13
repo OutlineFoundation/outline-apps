@@ -31,11 +31,8 @@ type vpnAPI struct {
 	clientMu sync.Mutex
 }
 
-// Establish establishes a VPN connection using the given configuration string.
-// The configuration string should be a JSON object containing the VPN configuration
-// and the transport configuration.
-//
-// The function returns a non-nil error if the connection fails.
+// Establish prepares the transport client, closes any previous connection, and
+// starts forwarding through the new NetworkManager TUN device.
 func (api *vpnAPI) Establish(configStr string) (err error) {
 	conf, err := parseEstablishRequest(configStr)
 	if err != nil {
@@ -71,7 +68,7 @@ func (api *vpnAPI) Establish(configStr string) (err error) {
 	return nil
 }
 
-// Close closes the currently active VPN connection.
+// Close releases the active connection and ends the transport client session.
 func (api *vpnAPI) Close() error {
 	api.clientMu.Lock()
 	defer api.clientMu.Unlock()
@@ -79,6 +76,8 @@ func (api *vpnAPI) Close() error {
 	return api.closeLocked()
 }
 
+// closeLocked retains the connection if network cleanup needs another attempt.
+// The caller holds clientMu.
 func (api *vpnAPI) closeLocked() error {
 	var vpnErr error
 	if api.conn != nil {

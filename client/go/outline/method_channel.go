@@ -39,10 +39,8 @@ const (
 	//  - Output: null
 	MethodEraseServiceStorage = "EraseServiceStorage"
 
-	// EstablishVPN initiates a VPN connection and directs all network traffic through Outline.
-	//
-	//  - Input: a JSON string of vpn.configJSON.
-	//  - Output: a JSON string of vpn.connectionJSON.
+	// EstablishVPN takes the JSON-encoded desktop start request. On success,
+	// the result has an empty value. The state listener reports connection progress.
 	MethodEstablishVPN = "EstablishVPN"
 
 	// FetchResource fetches a resource located at a given URL.

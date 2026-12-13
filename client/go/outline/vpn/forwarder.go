@@ -45,6 +45,7 @@ func StartForwarding(local, remote io.ReadWriteCloser, closeLocal func() error) 
 	return f
 }
 
+// Done closes when both packet-copy workers have exited.
 func (f *Forwarder) Done() <-chan struct{} { return f.done }
 
 // Close interrupts I/O and joins both workers before lwIP is reused.

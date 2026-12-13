@@ -42,6 +42,8 @@ func parseEstablishRequest(input string) (establishVpnRequestJSON, error) {
 	return req, nil
 }
 
+// startClient starts a transport session using the platform's dialers.
+// The caller owns the returned client and must call EndSession.
 func (req *establishVpnRequestJSON) startClient(cfg *ClientConfig) (*Client, error) {
 	client, err := cfg.new(req.VPN.ID, req.Client)
 	if err != nil {
@@ -62,6 +64,8 @@ func newVPNAPI(callbacks *callback.Manager) *vpnAPI {
 	return &vpnAPI{vpnStateListener: vpnStateListener{callbacks: callbacks}}
 }
 
+// setStateChangeListener selects the registered callback for this controller
+// across connection replacements.
 func (l *vpnStateListener) setStateChangeListener(cbTokenStr string) error {
 	cbToken, err := strconv.Atoi(cbTokenStr)
 	if err != nil {
@@ -75,6 +79,7 @@ func (l *vpnStateListener) setStateChangeListener(cbTokenStr string) error {
 	return nil
 }
 
+// notify delivers a session's ID and status to the currently selected callback.
 func (l *vpnStateListener) notify(id string, status vpn.ConnectionStatus) {
 	token := callback.Token(l.token.Load())
 	if token == 0 {

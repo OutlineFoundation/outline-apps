@@ -16,4 +16,5 @@
 
 package outline
 
+// SetSuspended ignores Windows power notifications on other platforms.
 func (*vpnAPI) SetSuspended(bool) {}

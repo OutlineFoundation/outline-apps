@@ -63,6 +63,8 @@ func (c *Client) NotifyNetworkChanged() {
 	}
 }
 
+// StartSession signals a network change to the transport and starts the
+// configured reporter. Pair each successful start with EndSession.
 func (c *Client) StartSession() error {
 	slog.Debug("Starting session")
 	var sessionCtx context.Context
@@ -74,6 +76,7 @@ func (c *Client) StartSession() error {
 	return nil
 }
 
+// EndSession cancels the context created by StartSession so the reporter can exit.
 func (c *Client) EndSession() error {
 	slog.Debug("Ending session")
 	c.sessionCancel()
