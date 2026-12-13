@@ -72,10 +72,9 @@ type InvokeMethodResult struct {
 	Error *platerrors.PlatformError
 }
 
-// The native entrypoints share one VPN for the lifetime of the process.
-// Construct its dependencies here so sessions and method handlers never have
-// to look up the current controller or callback registry.
-var native = newNativeBindings()
+// The native entrypoints share one VPN. Electron registers callback tokens
+// with the default manager, so give the controller that same manager.
+var native = nativeBindings{vpn: newVPNAPI(callback.DefaultManager())}
 
 type vpnController interface {
 	Establish(string) error
@@ -85,14 +84,8 @@ type vpnController interface {
 }
 
 type nativeBindings struct {
-	vpn       vpnController
-	callbacks *callback.Manager
-	config    GoBackendConfig
-}
-
-func newNativeBindings() *nativeBindings {
-	callbacks := callback.NewManager()
-	return &nativeBindings{vpn: newVPNAPI(callbacks), callbacks: callbacks}
+	vpn    vpnController
+	config GoBackendConfig
 }
 
 // InvokeMethod calls a method by name through the native binding.
