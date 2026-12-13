@@ -18,8 +18,9 @@
  * At startup, Electron main subscribes to Go's state changes and restores the
  * saved connection request, if present. A user connect starts or replaces the
  * native session and saves the request after a successful start. Go reports
- * changes to the window and tray. On Windows the same routing session can
- * pause forwarding during sleep or uplink loss and resume on a new gateway.
+ * changes to the window and tray. A Windows gateway change updates the upstream
+ * dialer while packets continue through the same TAP and lwIP stack. Sleep
+ * closes the forwarding devices and resume reopens them on the latest gateway.
  * Disconnect and explicit Quit close the session before clearing the saved
  * request. Closing the window hides it and leaves the session running.
  */

@@ -16,17 +16,15 @@ package outline
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"sync"
 
-	"localhost/client/go/outline/configregistry"
 	"localhost/client/go/outline/vpn"
 )
 
 type vpnAPI struct {
 	vpnStateListener
-	client   *Client
+	uplink   sessionUplink
 	conn     *vpn.VPNConnection
 	clientMu sync.Mutex
 }
@@ -40,12 +38,7 @@ func (api *vpnAPI) Establish(configStr string) (err error) {
 	}
 	api.clientMu.Lock()
 	defer api.clientMu.Unlock()
-	clientConfig := ClientConfig{}
-	tcp := newFWMarkProtectedTCPDialer(conf.VPN.ProtectionMark)
-	udp := newFWMarkProtectedUDPDialer(conf.VPN.ProtectionMark)
-	udpListener := newFWMarkProtectedUDPListener(conf.VPN.ProtectionMark)
-	clientConfig.TransportParser = configregistry.NewDefaultTransportProvider(tcp, udp, udpListener)
-	client, err := conf.startClient(&clientConfig)
+	client, err := conf.startClient(fwMarkControl(conf.VPN.ProtectionMark))
 	if err != nil {
 		return err
 	}
@@ -58,8 +51,8 @@ func (api *vpnAPI) Establish(configStr string) (err error) {
 		client.EndSession()
 		return err
 	}
-	api.client = client
-	if err = api.conn.Establish(context.Background(), client, client); err != nil {
+	api.uplink.setClient(client)
+	if err = api.conn.Establish(context.Background(), &api.uplink); err != nil {
 		if cleanupErr := api.closeLocked(); cleanupErr != nil {
 			slog.Warn("failed to close VPN after establish error", "err", cleanupErr)
 		}
@@ -79,19 +72,12 @@ func (api *vpnAPI) Close() error {
 // closeLocked retains the connection if network cleanup needs another attempt.
 // The caller holds clientMu.
 func (api *vpnAPI) closeLocked() error {
-	var vpnErr error
+	api.uplink.setClient(nil)
 	if api.conn != nil {
-		vpnErr = api.conn.Close()
-		if vpnErr == nil {
-			api.conn = nil
+		if err := api.conn.Close(); err != nil {
+			return err
 		}
+		api.conn = nil
 	}
-
-	var sessionErr error
-	if api.client != nil {
-		sessionErr = api.client.EndSession()
-		api.client = nil
-	}
-
-	return errors.Join(vpnErr, sessionErr)
+	return nil
 }

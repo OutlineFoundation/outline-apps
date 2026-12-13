@@ -21,8 +21,7 @@ import (
 	"log/slog"
 	"time"
 
-	"golang.getoutline.org/sdk/network/packetrelay"
-	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/outline/connectivity"
 )
 
 // Config holds the configuration to establish a system-wide [VPNConnection].
@@ -72,7 +71,6 @@ type VPNConnection struct {
 	closed     chan struct{}
 	closeErr   error
 
-	proxy    *RemoteDevice
 	platform platformVPNConn
 }
 
@@ -92,7 +90,7 @@ func (c *VPNConnection) setStatus(status ConnectionStatus) {
 }
 
 // Establish activates this connection and starts forwarding packets.
-func (c *VPNConnection) Establish(ctx context.Context, sd transport.StreamDialer, pr packetrelay.PacketRelay) (err error) {
+func (c *VPNConnection) Establish(ctx context.Context, upstream Upstream) (err error) {
 	slog.Debug("establishing vpn connection ...", "id", c.ID)
 	c.setStatus(ConnectionConnecting)
 	defer func() {
@@ -103,23 +101,19 @@ func (c *VPNConnection) Establish(ctx context.Context, sd transport.StreamDialer
 		}
 	}()
 
-	if c.proxy, err = ConnectRemoteDevice(ctx, sd, pr); err != nil {
-		slog.Error("failed to connect to the remote device", "err", err)
-		return
+	if ctx.Err() != nil {
+		return errCancelled(ctx.Err())
 	}
-	if err = c.proxy.GetHealthStatus(); err != nil {
-		slog.Error("remote device is not healthy", "err", err)
-		return
+	if err = connectivity.CheckTCPConnectivity(upstream); err != nil {
+		return err
 	}
-	slog.Info("connected to the remote device")
-
 	if err = c.platform.Establish(ctx); err != nil {
-		return
+		return err
 	}
-
-	// Pass the packet device directly so io.Copy uses lwIP's WriteTo,
-	// which can interrupt a pending packet acknowledgement on Close.
-	c.forwarding = StartForwarding(c.platform.TUN(), c.proxy.ReadWriteCloser, c.platform.Close)
+	c.forwarding, err = OpenForwarder(c.platform.TUN(), c.platform.Close, upstream)
+	if err != nil {
+		return err
+	}
 
 	slog.Info("vpn connection established", "id", c.ID)
 	return nil
@@ -141,9 +135,6 @@ func (c *VPNConnection) Close() error {
 				return
 			}
 			c.closeErr = c.platform.Close()
-			if c.proxy != nil {
-				c.proxy.Close()
-			}
 		}()
 	}
 	select {
@@ -151,7 +142,7 @@ func (c *VPNConnection) Close() error {
 		if c.closeErr != nil {
 			// The workers have exited. A later Close can retry platform
 			// cleanup without re-closing the shared lwIP device.
-			c.forwarding, c.proxy, c.closed = nil, nil, nil
+			c.forwarding, c.closed = nil, nil
 			return c.closeErr
 		}
 		c.setStatus(ConnectionDisconnected)

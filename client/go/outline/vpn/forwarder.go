@@ -19,6 +19,9 @@ import (
 	"io"
 	"log/slog"
 	"sync"
+
+	"golang.getoutline.org/sdk/network/packetrelay"
+	"golang.getoutline.org/sdk/transport"
 )
 
 // Forwarder owns the two packet copy loops for one desktop VPN connection.
@@ -27,9 +30,25 @@ type Forwarder struct {
 	done         chan struct{}
 }
 
-// StartForwarding transfers ownership of the devices. closeLocal releases the
-// platform connection, including the local device and any routes it owns.
-func StartForwarding(local, remote io.ReadWriteCloser, closeLocal func() error) *Forwarder {
+// Upstream routes the TCP streams and UDP associations created by lwIP.
+type Upstream interface {
+	transport.StreamDialer
+	packetrelay.PacketRelay
+}
+
+// OpenForwarder connects a platform TUN or TAP device to the shared lwIP
+// stack. On success the forwarder owns both devices. The caller retains the
+// local device and its routing cleanup if lwIP setup fails.
+func OpenForwarder(local io.ReadWriteCloser, closeLocal func() error, upstream Upstream) (*Forwarder, error) {
+	remote, err := openRemoteDevice(upstream, upstream)
+	if err != nil {
+		return nil, err
+	}
+	// Pass lwIP directly so io.Copy uses its interruptible WriteTo.
+	return startForwarding(local, remote, closeLocal), nil
+}
+
+func startForwarding(local, remote io.ReadWriteCloser, closeLocal func() error) *Forwarder {
 	f := &Forwarder{done: make(chan struct{})}
 	f.closeDevices = sync.OnceValue(func() error { return errors.Join(closeLocal(), remote.Close()) })
 	var workers sync.WaitGroup

@@ -56,3 +56,18 @@ func TestRoutingReplyFailure(t *testing.T) {
 		p.close()
 	}
 }
+
+func TestGatewayIndex(t *testing.T) {
+	for _, reply := range []routingReply{
+		{}, {GatewayAdapterIndex: "-1"}, {GatewayAdapterIndex: "0"}, {GatewayAdapterIndex: "invalid"},
+		{GatewayAdapterIndex: "4294967296"}, {GatewayAdapterIndex: "12", ConnectionStatus: 2},
+		{GatewayAdapterIndex: "12", StatusCode: 1},
+	} {
+		if got := reply.gatewayIndex(); got != 0 {
+			t.Errorf("gatewayIndex(%+v) = %d, want offline", reply, got)
+		}
+	}
+	if got := (routingReply{GatewayAdapterIndex: "12"}).gatewayIndex(); got != 12 {
+		t.Errorf("gatewayIndex = %d, want 12", got)
+	}
+}

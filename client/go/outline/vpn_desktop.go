@@ -19,6 +19,11 @@ package outline
 import (
 	"encoding/json"
 	"log/slog"
+	"net"
+	"syscall"
+
+	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/outline/configregistry"
 	"strconv"
 	"sync/atomic"
 
@@ -42,9 +47,15 @@ func parseEstablishRequest(input string) (establishVpnRequestJSON, error) {
 	return req, nil
 }
 
-// startClient starts a transport session using the platform's dialers.
+// startClient builds the desktop dialers and starts the transport session.
+// control protects each outbound socket from capture by the VPN.
 // The caller owns the returned client and must call EndSession.
-func (req *establishVpnRequestJSON) startClient(cfg *ClientConfig) (*Client, error) {
+func (req *establishVpnRequestJSON) startClient(control func(string, string, syscall.RawConn) error) (*Client, error) {
+	cfg := ClientConfig{TransportParser: configregistry.NewDefaultTransportProvider(
+		&transport.TCPDialer{Dialer: net.Dialer{KeepAlive: -1, Control: control}},
+		&transport.UDPDialer{Dialer: net.Dialer{Control: control}},
+		&transport.UDPListener{ListenConfig: net.ListenConfig{Control: control}},
+	)}
 	client, err := cfg.new(req.VPN.ID, req.Client)
 	if err != nil {
 		return nil, err

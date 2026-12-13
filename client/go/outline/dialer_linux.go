@@ -15,51 +15,17 @@
 package outline
 
 import (
-	"net"
+	"errors"
 	"syscall"
-
-	"golang.getoutline.org/sdk/transport"
 )
 
-// newFWMarkProtectedTCPDialer creates a base TCP dialer for [Client]
-// protected by the specified firewall mark.
-func newFWMarkProtectedTCPDialer(fwmark uint32) transport.StreamDialer {
-	return &transport.TCPDialer{
-		Dialer: net.Dialer{
-			KeepAlive: -1,
-			Control: func(network, address string, c syscall.RawConn) error {
-				return c.Control(func(fd uintptr) {
-					syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_MARK, int(fwmark))
-				})
-			},
-		},
-	}
-}
-
-// newFWMarkProtectedUDPDialer creates a new UDP dialer for [Client]
-// protected by the specified firewall mark.
-func newFWMarkProtectedUDPDialer(fwmark uint32) transport.PacketDialer {
-	return &transport.UDPDialer{
-		Dialer: net.Dialer{
-			Control: fwMarkControl(fwmark),
-		},
-	}
-}
-
-// newFWMarkProtectedUDPListener creates a new UDP listener for [Client]
-// protected by the specified firewall mark.
-func newFWMarkProtectedUDPListener(fwmark uint32) transport.PacketListener {
-	return &transport.UDPListener{
-		ListenConfig: net.ListenConfig{
-			Control: fwMarkControl(fwmark),
-		},
-	}
-}
-
-func fwMarkControl(fwmark uint32) func(network, address string, c syscall.RawConn) error {
-	return func(network, address string, c syscall.RawConn) error {
-		return c.Control(func(fd uintptr) {
-			syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_MARK, int(fwmark))
+// fwMarkControl marks each outbound socket so Linux routes it outside the VPN.
+func fwMarkControl(fwmark uint32) func(string, string, syscall.RawConn) error {
+	return func(_, _ string, c syscall.RawConn) error {
+		var markErr error
+		err := c.Control(func(fd uintptr) {
+			markErr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_MARK, int(fwmark))
 		})
+		return errors.Join(err, markErr)
 	}
 }

@@ -17,10 +17,9 @@ package outline
 import (
 	"encoding/binary"
 	"errors"
-	"net"
+	"strings"
 	"syscall"
 
-	"golang.getoutline.org/sdk/transport"
 	"golang.org/x/sys/windows"
 )
 
@@ -32,40 +31,22 @@ const (
 	IP_UNICAST_IF = 31 // value: 32bit DWORD (IF_INDEX in network byte order)
 )
 
-func newTCPDialerWithAdapter(nicIdx int) transport.StreamDialer {
-	nicIdxBigEnd := toBigEndianInt(nicIdx)
-	return &transport.TCPDialer{Dialer: net.Dialer{
-		KeepAlive: -1,
-		Control: func(network, address string, conn syscall.RawConn) error {
-			var operr error
-			err := conn.Control(func(fd uintptr) {
-				// TODO(ipv6): set IPPROTO_IPV6 when IPv6 is enabled
-				operr = windows.SetsockoptInt(windows.Handle(fd), syscall.IPPROTO_IP, IP_UNICAST_IF, nicIdxBigEnd)
-			})
-			return errors.Join(err, operr)
-		},
-	}}
-}
-
-func newUDPDialerWithAdapter(nicIdx int) transport.PacketDialer {
-	return &transport.UDPDialer{Dialer: net.Dialer{Control: udpAdapterControl(nicIdx)}}
-}
-
-func newUDPListenerWithAdapter(nicIdx int) transport.PacketListener {
-	return &transport.UDPListener{ListenConfig: net.ListenConfig{Control: udpAdapterControl(nicIdx)}}
-}
-
-func udpAdapterControl(nicIdx int) func(network, address string, conn syscall.RawConn) error {
-	nicIdxBigEnd := toBigEndianInt(nicIdx)
-	return func(network, address string, conn syscall.RawConn) error {
-		var operr1, operr2, operr3 error
+// adapterControl binds every outbound socket to the gateway's adapter. UDP
+// also restricts incoming datagrams to that interface.
+func adapterControl(index uint32) func(string, string, syscall.RawConn) error {
+	return func(network, _ string, conn syscall.RawConn) error {
+		var optErr error
 		err := conn.Control(func(fd uintptr) {
-			// TODO(ipv6): set IPPROTO_IPV6 when IPv6 is enabled
-			operr1 = windows.SetsockoptInt(windows.Handle(fd), syscall.IPPROTO_IP, IP_IFLIST, 1)
-			operr2 = windows.SetsockoptInt(windows.Handle(fd), syscall.IPPROTO_IP, IP_ADD_IFLIST, nicIdx)
-			operr3 = windows.SetsockoptInt(windows.Handle(fd), syscall.IPPROTO_IP, IP_UNICAST_IF, nicIdxBigEnd)
+			// TODO(ipv6): set IPPROTO_IPV6 when IPv6 is enabled.
+			set := func(opt, value int) error {
+				return windows.SetsockoptInt(windows.Handle(fd), syscall.IPPROTO_IP, opt, value)
+			}
+			optErr = set(IP_UNICAST_IF, toBigEndianInt(int(index)))
+			if strings.HasPrefix(network, "udp") {
+				optErr = errors.Join(optErr, set(IP_IFLIST, 1), set(IP_ADD_IFLIST, int(index)))
+			}
 		})
-		return errors.Join(err, operr1, operr2, operr3)
+		return errors.Join(err, optErr)
 	}
 }
 

@@ -23,13 +23,13 @@ import (
 	"path"
 	"runtime"
 
+	"github.com/goccy/go-yaml"
+	"golang.getoutline.org/sdk/network/packetrelay"
+	"golang.getoutline.org/sdk/transport"
 	"localhost/client/go/configyaml"
 	"localhost/client/go/outline/configregistry"
 	"localhost/client/go/outline/platerrors"
 	"localhost/client/go/outline/reporting"
-	"golang.getoutline.org/sdk/network/packetrelay"
-	"golang.getoutline.org/sdk/transport"
-	"github.com/goccy/go-yaml"
 )
 
 // Client provides a transparent container for [transport.StreamDialer] and [transport.PacketListener]
@@ -44,6 +44,7 @@ type Client struct {
 	sd            *configregistry.Dialer[transport.StreamConn]
 	pr            *configregistry.PacketRelay
 	reporter      reporting.Reporter
+	sessionCtx    context.Context
 	sessionCancel context.CancelFunc
 }
 
@@ -67,11 +68,10 @@ func (c *Client) NotifyNetworkChanged() {
 // configured reporter. Pair each successful start with EndSession.
 func (c *Client) StartSession() error {
 	slog.Debug("Starting session")
-	var sessionCtx context.Context
-	sessionCtx, c.sessionCancel = context.WithCancel(context.Background())
+	c.sessionCtx, c.sessionCancel = context.WithCancel(context.Background())
 	c.NotifyNetworkChanged()
 	if c.reporter != nil {
-		go c.reporter.Run(sessionCtx)
+		go c.reporter.Run(c.sessionCtx)
 	}
 	return nil
 }

@@ -29,7 +29,7 @@ func TestForwarderReplacement(t *testing.T) {
 	for range 100 {
 		tap, system := net.Pipe()
 		remote, proxy := net.Pipe()
-		f := StartForwarding(tap, remote, tap.Close)
+		f := startForwarding(tap, remote, tap.Close)
 		for _, pair := range [][2]net.Conn{{system, proxy}, {proxy, system}} {
 			go func() { pair[0].Write([]byte{42}) }()
 			pair[1].SetReadDeadline(time.Now().Add(2 * time.Second))

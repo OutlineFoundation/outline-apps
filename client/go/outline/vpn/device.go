@@ -54,7 +54,7 @@ func ConnectRemoteDevice(ctx context.Context, sd transport.StreamDialer, pr pack
 
 	dev := &RemoteDevice{sd: sd, pr: pr}
 	dev.tcpCheckDone.Go(dev.checkTCPHealthAndUpdate)
-	dev.ReadWriteCloser, err = OpenRemoteDevice(dev.sd, dev.pr)
+	dev.ReadWriteCloser, err = openRemoteDevice(dev.sd, dev.pr)
 	if err != nil {
 		return nil, err
 	}
@@ -63,9 +63,7 @@ func ConnectRemoteDevice(ctx context.Context, sd transport.StreamDialer, pr pack
 	return dev, nil
 }
 
-// OpenRemoteDevice configures the shared packet stack. Windows performs the
-// manual connectivity check before the routing service installs capture.
-func OpenRemoteDevice(sd transport.StreamDialer, pr packetrelay.PacketRelay) (io.ReadWriteCloser, error) {
+func openRemoteDevice(sd transport.StreamDialer, pr packetrelay.PacketRelay) (io.ReadWriteCloser, error) {
 	dev, err := lwip2transport.ConfigureDeviceWithRelay(sd, pr)
 	if err != nil {
 		return nil, errSetupHandler("remote device failed to configure network stack", err)

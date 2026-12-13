@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strconv"
 	"time"
 )
 
@@ -34,6 +35,20 @@ type routingReply struct {
 	GatewayAdapterIndex string
 	ConnectionStatus    int
 }
+
+// gatewayIndex returns zero when the service reports an outage or has no
+// usable adapter. Windows interprets a zero socket binding as the default route.
+func (r routingReply) gatewayIndex() uint32 {
+	if r.ConnectionStatus != 0 || r.StatusCode != 0 {
+		return 0
+	}
+	index, err := strconv.ParseUint(r.GatewayAdapterIndex, 10, 32)
+	if err != nil {
+		return 0
+	}
+	return uint32(index)
+}
+
 type routingPipe struct {
 	conn    net.Conn
 	replies chan routingReply

@@ -24,14 +24,13 @@ import (
 
 	"github.com/Microsoft/go-winio"
 
-	"localhost/client/go/outline/configregistry"
 	"localhost/client/go/outline/connectivity"
 	"localhost/client/go/outline/platerrors"
 	"localhost/client/go/outline/vpn"
 )
 
-// One routing session can span several forwarding clients (uplink changes).
-// Only its run goroutine owns the pipe, forwarding devices and retries.
+// A Windows session owns the service pipe and forwarding devices from connect
+// through routing reset. Its run goroutine serializes gateway and power events.
 type windowsSession struct {
 	notify     func(string, vpn.ConnectionStatus)
 	req        establishVpnRequestJSON
@@ -195,50 +194,58 @@ func (s *windowsSession) run(ctx context.Context) error {
 	return s.forwardOnUplink(ctx, r, p.replies)
 }
 
-// forwardOnUplink keeps the routing session open across gateway and power
-// changes. It stops and joins the old packet workers before starting a new
-// forwarder, waiting for an uplink and a resumed machine as needed.
+// forwardOnUplink keeps TAP and lwIP alive as the gateway changes. Only sleep,
+// a device failure or the end of the routing session closes the forwarder.
 func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingReply, replies <-chan routingReply) error {
+	var uplink sessionUplink
 	var forwarding *vpn.Forwarder
 	var ended <-chan struct{}
-	var client *Client
 	stop := func() {
+		uplink.setClient(nil)
 		if forwarding != nil {
 			forwarding.Close()
-			client.EndSession()
-			forwarding = nil
-			ended = nil
+			forwarding, ended = nil, nil
 		}
 	}
 	defer stop()
-	index, _ := strconv.Atoi(initial.GatewayAdapterIndex)
+
+	index := initial.gatewayIndex()
 	suspended := false
-	start := func() error {
+	connect := func() error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if index <= 0 || suspended {
+		if index == 0 || suspended {
 			return nil
 		}
-		var err error
-		forwarding, client, err = s.startForwarding(index)
-		if err == nil {
-			ended = forwarding.Done()
-			s.status(vpn.ConnectionConnected)
+		// Rebuilding the upstream transport refreshes first-hop DNS and probes
+		// UDP reachability on this network. Established TCP streams own their sockets.
+		client, err := s.req.startClient(adapterControl(index))
+		if err != nil {
+			return err
 		}
-		return err
-	}
-	var retry <-chan time.Time
-	if index > 0 && !suspended {
-		if err := start(); err != nil {
-			if !s.req.IsAutoConnect {
+		uplink.setClient(client)
+		if forwarding == nil {
+			forwarding, err = openWindowsForwarder(&uplink)
+			if err != nil {
+				uplink.setClient(nil)
 				return err
 			}
-			slog.Warn("restore Windows forwarding", "err", err)
-			retry = time.After(2 * time.Second)
+			ended = forwarding.Done()
 		}
-	} else if !s.req.IsAutoConnect {
+		s.status(vpn.ConnectionConnected)
+		return nil
+	}
+	if index == 0 && !s.req.IsAutoConnect {
 		return errors.New("OutlineService returned no gateway")
+	}
+	var retry <-chan time.Time
+	if err := connect(); err != nil {
+		if !s.req.IsAutoConnect {
+			return err
+		}
+		slog.Warn("restore Windows forwarding", "err", err)
+		retry = time.After(2 * time.Second)
 	}
 	close(s.ready)
 	for {
@@ -253,11 +260,17 @@ func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingRep
 			if r.Action != "statusChanged" {
 				continue
 			}
-			index = 0
-			if r.ConnectionStatus == 0 {
-				index, _ = strconv.Atoi(r.GatewayAdapterIndex)
+			// Gateway IP changes can arrive with the same adapter index.
+			uplink.setClient(nil)
+			index = r.gatewayIndex()
+		case asleep := <-s.power:
+			if asleep == suspended {
+				continue
 			}
-		case suspended = <-s.power:
+			suspended = asleep
+			if suspended {
+				stop()
+			}
 		case <-ended:
 			stop()
 			s.status(vpn.ConnectionConnecting)
@@ -265,35 +278,25 @@ func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingRep
 			continue
 		case <-retry:
 		}
-		stop()
 		retry = nil
 		s.status(vpn.ConnectionConnecting)
-		if err := start(); err != nil {
+		if err := connect(); err != nil {
 			slog.Warn("restart Windows forwarding", "err", err)
 			retry = time.After(2 * time.Second)
 		}
 	}
 }
 
-// startForwarding binds a new client to the selected uplink and starts copying
-// packets between TAP and the proxy. The caller closes the forwarder and ends
-// the client session before replacing them.
-func (s *windowsSession) startForwarding(index int) (*vpn.Forwarder, *Client, error) {
-	cfg := ClientConfig{TransportParser: configregistry.NewDefaultTransportProvider(newTCPDialerWithAdapter(index), newUDPDialerWithAdapter(index), newUDPListenerWithAdapter(index))}
-	client, err := s.req.startClient(&cfg)
-	if err != nil {
-		return nil, nil, err
-	}
+// openWindowsForwarder gives the shared desktop packet stack an Outline TAP
+// handle. OutlineService owns the capture routes for the whole session.
+func openWindowsForwarder(uplink *sessionUplink) (*vpn.Forwarder, error) {
 	local, err := vpn.OpenWindowsTAP()
 	if err != nil {
-		client.EndSession()
-		return nil, nil, platerrors.PlatformError{Code: platerrors.SetupSystemVPNFailed, Message: "open Outline TAP", Cause: platerrors.ToPlatformError(err)}
+		return nil, platerrors.PlatformError{Code: platerrors.SetupSystemVPNFailed, Message: "open Outline TAP", Cause: platerrors.ToPlatformError(err)}
 	}
-	remote, err := vpn.OpenRemoteDevice(client, client)
+	forwarding, err := vpn.OpenForwarder(local, local.Close, uplink)
 	if err != nil {
 		local.Close()
-		client.EndSession()
-		return nil, nil, err
 	}
-	return vpn.StartForwarding(local, remote, local.Close), client, nil
+	return forwarding, err
 }

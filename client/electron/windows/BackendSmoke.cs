@@ -72,8 +72,8 @@ public static class BackendSmoke {
             throw new Exception("Expected " + action);
     }
 
-    private static void Reply(NamedPipeServerStream pipe, string action, int index) {
-        byte[] data = Encoding.UTF8.GetBytes("{\"action\":\"" + action + "\",\"statusCode\":0,\"connectionStatus\":0,\"gatewayAdapterIndex\":\"" + index + "\"}");
+    private static void Reply(NamedPipeServerStream pipe, string action, int index, int status = 0) {
+        byte[] data = Encoding.UTF8.GetBytes("{\"action\":\"" + action + "\",\"statusCode\":0,\"connectionStatus\":" + status + ",\"gatewayAdapterIndex\":\"" + index + "\"}");
         pipe.Write(data, 0, data.Length);
     }
 
@@ -115,6 +115,69 @@ public static class BackendSmoke {
         Console.WriteLine("UDP and TCP round trips via TAP, lwIP and the loopback Shadowsocks endpoint");
     }
 
+    // Keep both application sockets open across every gateway notification.
+    // The loopback peer remains reachable on the original TCP connection.
+    private static void CheckGatewayChange(NamedPipeServerStream pipe, int index) {
+        var tap = new IPEndPoint(IPAddress.Parse("10.0.85.2"), 0);
+        var target = new IPEndPoint(IPAddress.Parse("192.0.2.75"), 17777);
+        using (var tcp = new TcpClient(tap))
+        using (var udp = new UdpClient(tap)) {
+            tcp.ReceiveTimeout = 5000;
+            tcp.Connect(target);
+            udp.Client.ReceiveTimeout = 1000;
+            udp.Connect(target);
+            var stream = tcp.GetStream();
+            using (var reader = new BinaryReader(stream)) {
+                Action checkTCP = () => {
+                    byte[] data = Guid.NewGuid().ToByteArray();
+                    stream.Write(data, 0, data.Length);
+                    if (!reader.ReadBytes(data.Length).SequenceEqual(data))
+                        throw new Exception("Lost the established TCP stream across a gateway change");
+                };
+                checkTCP();
+                CheckDatagram(udp, true);
+
+                // A positive index with no such interface forces Winsock to
+                // reject new upstream binds. An old UDP association would echo.
+                Reply(pipe, "statusChanged", Int32.MaxValue);
+                ExpectState("Connecting");
+                ExpectState("Connected");
+                checkTCP();
+                CheckDatagram(udp, false);
+
+                Reply(pipe, "statusChanged", -1, 2);
+                ExpectState("Connecting");
+                CheckDatagram(udp, false);
+
+                Reply(pipe, "statusChanged", index);
+                ExpectState("Connected");
+                checkTCP();
+                CheckDatagram(udp, true);
+            }
+        }
+        Console.WriteLine("TCP stream survived gateway changes and the same UDP socket recovered after uplink loss");
+    }
+
+    private static void CheckDatagram(UdpClient udp, bool expectEcho) {
+        var source = new IPEndPoint(IPAddress.Any, 0);
+        var timer = Stopwatch.StartNew();
+        byte[] data = Guid.NewGuid().ToByteArray();
+        // lwIP releases an old association asynchronously. Retry on the same
+        // socket so recovery requires reusing its application source port.
+        do {
+            udp.Send(data, data.Length);
+            try {
+                if (!udp.Receive(ref source).SequenceEqual(data) || !expectEcho)
+                    throw new Exception("Unexpected UDP echo during gateway change");
+                return;
+            } catch (SocketException e) {
+                if (e.SocketErrorCode != SocketError.TimedOut) throw;
+                if (!expectEcho) return;
+            }
+        } while (timer.Elapsed < TimeSpan.FromSeconds(8));
+        throw new Exception("UDP association failed to recover on the selected adapter");
+    }
+
     private static NamedPipeServerStream ServicePipe() {
         return new NamedPipeServerStream("OutlineServicePipe", PipeDirection.InOut, 1, PipeTransmissionMode.Message);
     }
@@ -125,12 +188,14 @@ public static class BackendSmoke {
             Receive(pipe, "configureRouting");
             Reply(pipe, "configureRouting", offline ? -1 : index);
             if (offline) Reply(pipe, "statusChanged", index);
-            Receive(pipe, "resetRouting");
-            Reply(pipe, "resetRouting", index);
         });
     }
 
-    private static void CloseVPN(Task server) {
+    private static void CloseVPN(NamedPipeServerStream pipe, int index) {
+        var server = Task.Run(() => {
+            Receive(pipe, "resetRouting");
+            Reply(pipe, "resetRouting", index);
+        });
         Call("CloseVPN", "");
         ExpectState("Disconnecting");
         ExpectState("Disconnected");
@@ -149,7 +214,9 @@ public static class BackendSmoke {
                 Call("EstablishVPN", request + ",\"isAutoConnect\":true}");
                 ExpectState("Connecting");
                 ExpectState("Connected");
+                server.GetAwaiter().GetResult();
                 CheckPacketPath();
+                CheckGatewayChange(pipe, index);
                 int[] counts = new int[3];
                 using (Process self = Process.GetCurrentProcess()) {
                     // Compare equal bursts after the runtime thread pools have
@@ -176,14 +243,15 @@ public static class BackendSmoke {
                     }
                 }
                 CheckPacketPath();
-                CloseVPN(server);
+                CloseVPN(pipe, index);
             }
             using (var pipe = ServicePipe()) {
-                var server = Serve(pipe, index, false);
+                var configured = Serve(pipe, index, false);
                 Call("EstablishVPN", request + "}");
                 ExpectState("Connecting");
                 ExpectState("Connected");
-                CloseVPN(server);
+                configured.GetAwaiter().GetResult();
+                CloseVPN(pipe, index);
             }
         } finally { UnregisterCallback(token); }
     }
