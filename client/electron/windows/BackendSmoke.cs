@@ -150,12 +150,12 @@ public static class BackendSmoke {
                 ExpectState("Connecting");
                 ExpectState("Connected");
                 CheckPacketPath();
-                int baseline = 0;
+                int[] counts = new int[3];
                 using (Process self = Process.GetCurrentProcess()) {
                     // Compare equal bursts after the runtime thread pools have
                     // warmed up. Sample at idle so in-flight health probes and
                     // finalizers in the test host do not skew the comparison.
-                    for (int batch = 1; batch <= 3; batch++) {
+                    for (int batch = 1; ; batch++) {
                         for (int cycle = 0; cycle < 100; cycle++) {
                             Call("SuspendWindowsVPN", "");
                             ExpectState("Connecting");
@@ -168,8 +168,11 @@ public static class BackendSmoke {
                         self.Refresh();
                         int handles = self.HandleCount;
                         Console.WriteLine("After {0} TAP reopens: {1} handles, {2} threads", 100 * batch, handles, self.Threads.Count);
-                        if (batch == 1) baseline = handles;
-                        else if (handles > baseline + 16) throw new Exception("TAP handles grew across reconnects");
+                        // The CLR and Go can add worker threads in later batches.
+                        // Require a plateau across three consecutive samples.
+                        counts[(batch - 1) % counts.Length] = handles;
+                        if (batch >= counts.Length && counts.Max() - counts.Min() <= 16) break;
+                        if (batch == 8) throw new Exception("VPN host handle count did not stabilize");
                     }
                 }
                 CheckPacketPath();

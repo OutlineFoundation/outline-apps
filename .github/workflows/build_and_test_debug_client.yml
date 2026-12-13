@@ -155,8 +155,10 @@ jobs:
         include:
           - arch: ia32
             goArch: '386'
+            zigTarget: x86-windows-gnu
           - arch: arm64
             goArch: arm64
+            zigTarget: aarch64-windows-gnu
     env:
       WINDOWS_BUILD_DIR: output/client/electron/build/windows-${{ matrix.goArch }}-debug
     steps:
@@ -192,6 +194,13 @@ jobs:
           GOARCH: ${{ matrix.goArch }}
           CGO_ENABLED: '0'
         run: go build -o "$WINDOWS_BUILD_DIR/installer/test-peer.exe" ./client/electron/windows/testdata/shadowsocks_echo.go
+      - name: Build the TAP driver integration test
+        env:
+          GOOS: windows
+          GOARCH: ${{ matrix.goArch }}
+          CGO_ENABLED: '1'
+          CC: zig cc -target ${{ matrix.zigTarget }}
+        run: go test -trimpath -c -o "$WINDOWS_BUILD_DIR/installer/tap-test.exe" ./client/go/outline/vpn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-installer-${{ matrix.arch }}
@@ -199,6 +208,7 @@ jobs:
             ${{ env.WINDOWS_BUILD_DIR }}/installer/Outline-Client-${{ matrix.arch }}.exe
             ${{ env.WINDOWS_BUILD_DIR }}/installer/helpers.sha256
             ${{ env.WINDOWS_BUILD_DIR }}/installer/test-peer.exe
+            ${{ env.WINDOWS_BUILD_DIR }}/installer/tap-test.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 1

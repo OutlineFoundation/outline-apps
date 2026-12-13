@@ -93,6 +93,10 @@ $testShell = if ($Architecture -eq 'ia32') {
 }
 Stop-Service OutlineService
 try {
+    $env:OUTLINE_TEST_TAP = '1'
+    & (Join-Path $ArtifactDirectory 'tap-test.exe') -test.run '^TestInstalledTAP$' -test.v -test.timeout 60s
+    if ($LASTEXITCODE -ne 0) { throw "TAP lifetime test failed ($LASTEXITCODE)" }
+
     $peerInfo = [Diagnostics.ProcessStartInfo]::new((Join-Path $ArtifactDirectory 'test-peer.exe'))
     $peerInfo.UseShellExecute = $false
     $peerInfo.RedirectStandardOutput = $true
