@@ -170,7 +170,9 @@ func EstablishVPN(
 		return
 	}
 
-	c.forwarding = StartForwarding(c.platform.TUN(), c.proxy, c.platform.Close)
+	// Pass the packet device directly so io.Copy uses lwIP's WriteTo,
+	// which can interrupt a pending packet acknowledgement on Close.
+	c.forwarding = StartForwarding(c.platform.TUN(), c.proxy.ReadWriteCloser, c.platform.Close)
 
 	slog.Info("vpn connection established", "id", c.ID)
 	return c, nil

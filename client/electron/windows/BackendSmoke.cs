@@ -152,16 +152,25 @@ public static class BackendSmoke {
                 CheckPacketPath();
                 int baseline = 0;
                 using (Process self = Process.GetCurrentProcess()) {
-                    for (int cycle = 0; cycle < 105; cycle++) {
-                        Call("SuspendWindowsVPN", "");
-                        ExpectState("Connecting");
-                        Call("ResumeWindowsVPN", "");
-                        ExpectState("Connected");
+                    // Compare equal bursts after the runtime thread pools have
+                    // warmed up. Sample at idle so in-flight health probes and
+                    // finalizers in the test host do not skew the comparison.
+                    for (int batch = 1; batch <= 3; batch++) {
+                        for (int cycle = 0; cycle < 100; cycle++) {
+                            Call("SuspendWindowsVPN", "");
+                            ExpectState("Connecting");
+                            Call("ResumeWindowsVPN", "");
+                            ExpectState("Connected");
+                        }
+                        Thread.Sleep(2000);
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
                         self.Refresh();
-                        if (cycle == 4) baseline = self.HandleCount;
+                        int handles = self.HandleCount;
+                        Console.WriteLine("After {0} TAP reopens: {1} handles, {2} threads", 100 * batch, handles, self.Threads.Count);
+                        if (batch == 1) baseline = handles;
+                        else if (handles > baseline + 16) throw new Exception("TAP handles grew across reconnects");
                     }
-                    Console.WriteLine("Process handles after warm-up: {0}, after 100 TAP reopens: {1}", baseline, self.HandleCount);
-                    if (self.HandleCount > baseline + 16) throw new Exception("TAP handles grew across reconnects");
                 }
                 CheckPacketPath();
                 CloseVPN(server);
