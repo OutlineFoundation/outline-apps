@@ -22,6 +22,7 @@ import (
 	"path"
 	"runtime"
 
+	"localhost/client/go/outline/callback"
 	"localhost/client/go/outline/platerrors"
 )
 
@@ -73,26 +74,53 @@ type InvokeMethodResult struct {
 	Error *platerrors.PlatformError
 }
 
-// InvokeMethod calls a method by name.
+// The native entrypoints share one VPN for the lifetime of the process.
+// Construct its dependencies here so sessions and method handlers never have
+// to look up the current controller or callback registry.
+var native = newNativeBindings()
+
+type vpnController interface {
+	Establish(string) error
+	Close() error
+	SetSuspended(bool)
+	setStateChangeListener(string) error
+}
+
+type nativeBindings struct {
+	vpn       vpnController
+	callbacks *callback.Manager
+	config    GoBackendConfig
+}
+
+func newNativeBindings() *nativeBindings {
+	callbacks := callback.NewManager()
+	return &nativeBindings{vpn: newVPNAPI(callbacks), callbacks: callbacks}
+}
+
+// InvokeMethod calls a method by name through the native binding.
 func InvokeMethod(method string, input string) *InvokeMethodResult {
+	return native.invokeMethod(method, input)
+}
+
+func (b *nativeBindings) invokeMethod(method, input string) *InvokeMethodResult {
 	switch method {
 	case "SuspendWindowsVPN", "ResumeWindowsVPN":
-		setVPNSuspended(method == "SuspendWindowsVPN")
+		b.vpn.SetSuspended(method == "SuspendWindowsVPN")
 		return &InvokeMethodResult{}
 	case MethodCloseVPN:
-		err := getSingletonVPNAPI().Close()
+		err := b.vpn.Close()
 		return &InvokeMethodResult{
 			Error: platerrors.ToPlatformError(err),
 		}
 
 	case MethodEraseServiceStorage:
-		err := handleEraseServiceStorage(input)
+		err := handleEraseServiceStorage(input, b.config.DataDir)
 		return &InvokeMethodResult{
 			Error: platerrors.ToPlatformError(err),
 		}
 
 	case MethodEstablishVPN:
-		err := getSingletonVPNAPI().Establish(input)
+		err := b.vpn.Establish(input)
 		return &InvokeMethodResult{
 			Error: platerrors.ToPlatformError(err),
 		}
@@ -106,10 +134,10 @@ func InvokeMethod(method string, input string) *InvokeMethodResult {
 		}
 
 	case MethodParseTunnelConfig:
-		return doParseTunnelConfig(input)
+		return parseTunnelConfig(input, b.config.DataDir)
 
 	case MethodSetVPNStateChangeListener:
-		err := setVPNStateChangeListener(input)
+		err := b.vpn.setStateChangeListener(input)
 		return &InvokeMethodResult{
 			Error: platerrors.ToPlatformError(err),
 		}
@@ -122,9 +150,8 @@ func InvokeMethod(method string, input string) *InvokeMethodResult {
 	}
 }
 
-func handleEraseServiceStorage(keyID string) error {
+func handleEraseServiceStorage(keyID, dataDir string) error {
 	// TODO(fortuna): Deduplicate service storage logic.
-	dataDir := goConfig.DataDir
 	if dataDir == "" {
 		// Note that GOOS=ios includes maccatalyst.
 		if runtime.GOOS == "android" || runtime.GOOS == "ios" {
@@ -146,8 +173,6 @@ type GoBackendConfig struct {
 	DataDir string
 }
 
-var goConfig GoBackendConfig
-
 func GetBackendConfig() *GoBackendConfig {
-	return &goConfig
+	return &native.config
 }

@@ -26,6 +26,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func doParseTunnelConfig(input string) *InvokeMethodResult {
+	return parseTunnelConfig(input, "")
+}
+
 // parsedTunnelResultJSON is a helper struct to unmarshal the JSON output of doParseTunnelConfig.
 type parsedTunnelResultJSON struct {
 	Client   string `json:"client"`

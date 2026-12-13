@@ -40,21 +40,6 @@ type Manager struct {
 	nextCbID  Token
 }
 
-// variables defining the DefaultManager.
-var (
-	mgrInstance *Manager
-	initMgrOnce sync.Once
-)
-
-// DefaultManager returns the shared default callback [Manager] that can be used across
-// all compoenents.
-func DefaultManager() *Manager {
-	initMgrOnce.Do(func() {
-		mgrInstance = NewManager()
-	})
-	return mgrInstance
-}
-
 // NewManager creates a new callback [Manager].
 func NewManager() *Manager {
 	return &Manager{

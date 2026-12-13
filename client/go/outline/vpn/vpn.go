@@ -16,17 +16,13 @@ package vpn
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"golang.getoutline.org/sdk/network/packetrelay"
 	"golang.getoutline.org/sdk/transport"
-	"localhost/client/go/outline/callback"
 )
 
 // Config holds the configuration to establish a system-wide [VPNConnection].
@@ -71,8 +67,7 @@ type VPNConnection struct {
 	ID     string           `json:"id"`
 	Status ConnectionStatus `json:"status"`
 
-	cancelEst  context.CancelFunc
-	wgEst      sync.WaitGroup
+	notify     func(string, ConnectionStatus)
 	forwarding *Forwarder
 	closed     chan struct{}
 	closeErr   error
@@ -81,70 +76,23 @@ type VPNConnection struct {
 	platform platformVPNConn
 }
 
-// The global singleton VPN connection.
-// This package allows at most one active VPN connection at the same time.
-var mu sync.Mutex
-var conn *VPNConnection
-var stateChangeCb atomic.Int64
+// NewConnection allocates the platform resources for one session. The owner
+// serializes Establish and Close, including cleanup after a failed Establish.
+func NewConnection(conf *Config, notify func(string, ConnectionStatus)) (*VPNConnection, error) {
+	platform, err := newPlatformVPNConn(conf)
+	if err != nil {
+		return nil, err
+	}
+	return &VPNConnection{ID: conf.ID, Status: ConnectionDisconnected, platform: platform, notify: notify}, nil
+}
 
-// setStatus sets the [VPNConnection] Status and calls the stateChangeCb callback.
 func (c *VPNConnection) setStatus(status ConnectionStatus) {
 	c.Status = status
-	NotifyState(c.ID, status)
+	c.notify(c.ID, status)
 }
 
-// NotifyState publishes a desktop connection transition to Electron.
-func NotifyState(id string, status ConnectionStatus) {
-	if connJson, err := json.Marshal(struct {
-		ID     string           `json:"id"`
-		Status ConnectionStatus `json:"status"`
-	}{id, status}); err == nil {
-		callback.DefaultManager().Call(callback.Token(stateChangeCb.Load()), string(connJson))
-	} else {
-		slog.Warn("failed to marshal VPN connection", "err", err)
-	}
-}
-
-// SetStateChangeListener sets the given [callback.Token] as a global VPN connection
-// state change listener.
-// The token should have already been registered with the [callback.DefaultManager].
-func SetStateChangeListener(token callback.Token) {
-	stateChangeCb.Store(int64(token))
-}
-
-// EstablishVPN establishes a new active [VPNConnection] connecting to a [ProxyDevice]
-// with the given VPN [Config].
-// It first closes any active [VPNConnection] using [CloseVPN], and then marks the
-// newly created [VPNConnection] as the currently active connection.
-// It returns the new [VPNConnection], or an error if the connection fails.
-func EstablishVPN(
-	ctx context.Context, conf *Config, sd transport.StreamDialer, pr packetrelay.PacketRelay,
-) (_ *VPNConnection, err error) {
-	if conf == nil {
-		panic("a VPN config must be provided")
-	}
-	if sd == nil {
-		panic("a StreamDialer must be provided")
-	}
-	if pr == nil {
-		panic("a PacketRelay must be provided")
-	}
-
-	c := &VPNConnection{ID: conf.ID, Status: ConnectionDisconnected}
-	ctx, c.cancelEst = context.WithCancel(ctx)
-
-	if c.platform, err = newPlatformVPNConn(conf); err != nil {
-		return
-	}
-
-	c.wgEst.Add(1)
-	defer c.wgEst.Done()
-
-	if err = atomicReplaceVPNConn(c); err != nil {
-		c.platform.Close()
-		return
-	}
-
+// Establish activates this connection and starts forwarding packets.
+func (c *VPNConnection) Establish(ctx context.Context, sd transport.StreamDialer, pr packetrelay.PacketRelay) (err error) {
 	slog.Debug("establishing vpn connection ...", "id", c.ID)
 	c.setStatus(ConnectionConnecting)
 	defer func() {
@@ -166,7 +114,6 @@ func EstablishVPN(
 	slog.Info("connected to the remote device")
 
 	if err = c.platform.Establish(ctx); err != nil {
-		// No need to call c.platform.Close() cuz it's already tracked in the global conn
 		return
 	}
 
@@ -175,40 +122,15 @@ func EstablishVPN(
 	c.forwarding = StartForwarding(c.platform.TUN(), c.proxy.ReadWriteCloser, c.platform.Close)
 
 	slog.Info("vpn connection established", "id", c.ID)
-	return c, nil
-}
-
-// CloseVPN terminates the currently active [VPNConnection] and disconnects the proxy.
-func CloseVPN() error {
-	mu.Lock()
-	defer mu.Unlock()
-	return closeVPNNoLock()
-}
-
-// atomicReplaceVPNConn atomically replaces the global conn with newConn.
-func atomicReplaceVPNConn(newConn *VPNConnection) error {
-	mu.Lock()
-	defer mu.Unlock()
-	slog.Debug("replacing the global vpn connection...", "id", newConn.ID)
-	if err := closeVPNNoLock(); err != nil {
-		return err
-	}
-	conn = newConn
-	slog.Info("global vpn connection replaced", "id", newConn.ID)
 	return nil
 }
 
-// closeVPNNoLock closes the current VPN connection stored in conn without acquiring
-// the mutex. It is assumed that the caller holds the mutex.
-func closeVPNNoLock() (err error) {
-	if conn == nil {
+// Close shuts down this connection's workers and releases its resources.
+// A timed-out or failed cleanup can be retried on the same handle.
+func (c *VPNConnection) Close() error {
+	if c.platform == nil {
 		return nil
 	}
-
-	slog.Debug("terminating the global vpn connection...", "id", conn.ID)
-	c := conn
-	c.cancelEst()
-	c.wgEst.Wait()
 	c.setStatus(ConnectionDisconnecting)
 	if c.closed == nil {
 		c.closed = make(chan struct{})
@@ -233,7 +155,7 @@ func closeVPNNoLock() (err error) {
 			return c.closeErr
 		}
 		c.setStatus(ConnectionDisconnected)
-		conn = nil
+		c.platform = nil
 		return nil
 	case <-time.After(closeTimeout):
 		return fmt.Errorf("timed out closing VPN %q", c.ID)

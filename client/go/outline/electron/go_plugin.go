@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+//go:build !android && !ios
+
 package main
 
 /*
@@ -54,7 +56,6 @@ import (
 	"unsafe"
 
 	"localhost/client/go/outline"
-	"localhost/client/go/outline/callback"
 	"localhost/client/go/outline/platerrors"
 )
 
@@ -74,13 +75,10 @@ func InvokeMethod(method *C.char, input *C.char) C.InvokeMethodResult {
 	}
 }
 
-// cgoCallback implements the [callback.Handler] interface and bridges the Go callback
-// to a C function pointer.
+// cgoCallback forwards a Go callback to a C function pointer.
 type cgoCallback struct {
 	ptr C.CallbackFuncPtr
 }
-
-var _ callback.Handler = (*cgoCallback)(nil)
 
 // OnCall forwards the data to the C callback function pointer.
 func (ccb *cgoCallback) OnCall(data string) string {
@@ -88,23 +86,21 @@ func (ccb *cgoCallback) OnCall(data string) string {
 	return C.GoString(ret)
 }
 
-// RegisterCallback registers a new callback function with the [callback.DefaultManager]
-// and returns a [callback.Token] number.
+// RegisterCallback registers a callback with the native method channel and returns its token.
 //
 // The caller can delete the callback by calling [UnregisterCallback] with the returned token.
 //
 //export RegisterCallback
 func RegisterCallback(cb C.CallbackFuncPtr) C.int {
-	token := callback.DefaultManager().Register(&cgoCallback{cb})
+	token := outline.RegisterCallback(&cgoCallback{cb})
 	return C.int(token)
 }
 
-// UnregisterCallback unregisters the callback from the [callback.DefaultManager]
-// identified by the token returned by [RegisterCallback].
+// UnregisterCallback releases the callback identified by a [RegisterCallback] token.
 //
 //export UnregisterCallback
 func UnregisterCallback(token C.int) {
-	callback.DefaultManager().Unregister(callback.Token(token))
+	outline.UnregisterCallback(int(token))
 }
 
 // newCGoString allocates memory for a C string based on the given Go string.

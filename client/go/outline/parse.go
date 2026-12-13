@@ -75,7 +75,7 @@ func combinedConnectionType(streamConnType, packetConnType configregistry.ConnTy
 	return configregistry.ConnTypePartial
 }
 
-func doParseTunnelConfig(input string) *InvokeMethodResult {
+func parseTunnelConfig(input, dataDir string) *InvokeMethodResult {
 	input = strings.TrimSpace(input)
 	// Input may be one of:
 	// - ss:// link
@@ -145,7 +145,7 @@ func doParseTunnelConfig(input string) *InvokeMethodResult {
 	}
 
 	result := (&ClientConfig{
-		DataDir: GetBackendConfig().DataDir,
+		DataDir: dataDir,
 	}).New("", string(clientConfigBytes))
 	if result.Error != nil {
 		return &InvokeMethodResult{

@@ -18,7 +18,9 @@ package outline
 
 import (
 	"encoding/json"
+	"log/slog"
 	"strconv"
+	"sync/atomic"
 
 	"localhost/client/go/outline/callback"
 	perrs "localhost/client/go/outline/platerrors"
@@ -51,7 +53,16 @@ func (req *establishVpnRequestJSON) startClient(cfg *ClientConfig) (*Client, err
 	return client, nil
 }
 
-func setVPNStateChangeListener(cbTokenStr string) error {
+type vpnStateListener struct {
+	callbacks *callback.Manager
+	token     atomic.Int64
+}
+
+func newVPNAPI(callbacks *callback.Manager) *vpnAPI {
+	return &vpnAPI{vpnStateListener: vpnStateListener{callbacks: callbacks}}
+}
+
+func (l *vpnStateListener) setStateChangeListener(cbTokenStr string) error {
 	cbToken, err := strconv.Atoi(cbTokenStr)
 	if err != nil {
 		return perrs.PlatformError{
@@ -60,6 +71,22 @@ func setVPNStateChangeListener(cbTokenStr string) error {
 			Cause:   perrs.ToPlatformError(err),
 		}
 	}
-	vpn.SetStateChangeListener(callback.Token(cbToken))
+	l.token.Store(int64(cbToken))
 	return nil
+}
+
+func (l *vpnStateListener) notify(id string, status vpn.ConnectionStatus) {
+	token := callback.Token(l.token.Load())
+	if token == 0 {
+		return
+	}
+	event, err := json.Marshal(struct {
+		ID     string               `json:"id"`
+		Status vpn.ConnectionStatus `json:"status"`
+	}{id, status})
+	if err != nil {
+		slog.Warn("failed to marshal VPN connection", "err", err)
+		return
+	}
+	l.callbacks.Call(token, string(event))
 }

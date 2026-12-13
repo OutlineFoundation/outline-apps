@@ -16,26 +16,19 @@ package outline
 
 import (
 	"context"
-
 	"errors"
 	"log/slog"
-
 	"sync"
 
 	"localhost/client/go/outline/configregistry"
-
 	"localhost/client/go/outline/vpn"
 )
 
 type vpnAPI struct {
+	vpnStateListener
 	client   *Client
+	conn     *vpn.VPNConnection
 	clientMu sync.Mutex
-}
-
-var vpnSingleton vpnAPI
-
-func getSingletonVPNAPI() *vpnAPI {
-	return &vpnSingleton
 }
 
 // Establish establishes a VPN connection using the given configuration string.
@@ -63,18 +56,22 @@ func (api *vpnAPI) Establish(configStr string) (err error) {
 		client.EndSession()
 		return err
 	}
-	if _, err = vpn.EstablishVPN(context.Background(), &conf.VPN, client, client); err != nil {
+	api.conn, err = vpn.NewConnection(&conf.VPN, api.notify)
+	if err != nil {
 		client.EndSession()
-		if cleanupErr := vpn.CloseVPN(); cleanupErr != nil {
+		return err
+	}
+	api.client = client
+	if err = api.conn.Establish(context.Background(), client, client); err != nil {
+		if cleanupErr := api.closeLocked(); cleanupErr != nil {
 			slog.Warn("failed to close VPN after establish error", "err", cleanupErr)
 		}
 		return err
 	}
-	api.client = client
 	return nil
 }
 
-// closeVPN closes the currently active VPN connection.
+// Close closes the currently active VPN connection.
 func (api *vpnAPI) Close() error {
 	api.clientMu.Lock()
 	defer api.clientMu.Unlock()
@@ -83,7 +80,13 @@ func (api *vpnAPI) Close() error {
 }
 
 func (api *vpnAPI) closeLocked() error {
-	vpnErr := vpn.CloseVPN()
+	var vpnErr error
+	if api.conn != nil {
+		vpnErr = api.conn.Close()
+		if vpnErr == nil {
+			api.conn = nil
+		}
+	}
 
 	var sessionErr error
 	if api.client != nil {

@@ -33,6 +33,7 @@ import (
 // One routing session can span several forwarding clients (uplink changes).
 // Only its run goroutine owns the pipe, forwarding devices and retries.
 type windowsSession struct {
+	notify     func(string, vpn.ConnectionStatus)
 	req        establishVpnRequestJSON
 	cancel     context.CancelFunc
 	power      chan bool
@@ -44,13 +45,10 @@ type windowsSession struct {
 }
 
 type vpnAPI struct {
+	vpnStateListener
 	mu      sync.Mutex
 	session *windowsSession
 }
-
-var vpnSingleton vpnAPI
-
-func getSingletonVPNAPI() *vpnAPI { return &vpnSingleton }
 
 func (api *vpnAPI) Establish(input string) error {
 	req, err := parseEstablishRequest(input)
@@ -63,7 +61,7 @@ func (api *vpnAPI) Establish(input string) error {
 		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &windowsSession{req: req, cancel: cancel, power: make(chan bool, 1), ready: make(chan struct{}), done: make(chan struct{})}
+	s := &windowsSession{notify: api.notify, req: req, cancel: cancel, power: make(chan bool, 1), ready: make(chan struct{}), done: make(chan struct{})}
 	api.session = s
 	go func() {
 		defer close(s.done)
@@ -110,8 +108,7 @@ func (api *vpnAPI) stopLocked() error {
 	return nil
 }
 
-func setVPNSuspended(suspended bool) {
-	api := getSingletonVPNAPI()
+func (api *vpnAPI) SetSuspended(suspended bool) {
 	api.mu.Lock()
 	defer api.mu.Unlock()
 	if s := api.session; s != nil {
@@ -126,7 +123,7 @@ func setVPNSuspended(suspended bool) {
 func (s *windowsSession) status(state vpn.ConnectionStatus) {
 	if state != s.state {
 		s.state = state
-		vpn.NotifyState(s.req.VPN.ID, state)
+		s.notify(s.req.VPN.ID, state)
 	}
 }
 

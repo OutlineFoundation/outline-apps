@@ -16,4 +16,4 @@
 
 package outline
 
-func setVPNSuspended(bool) {}
+func (*vpnAPI) SetSuspended(bool) {}

@@ -68,15 +68,14 @@ func (c *retryCleanup) Close() error {
 
 func TestCloseRetriesPlatformCleanup(t *testing.T) {
 	platform := &retryCleanup{}
-	_, cancel := context.WithCancel(context.Background())
-	c := &VPNConnection{ID: t.Name(), cancelEst: cancel, platform: platform}
-	if err := atomicReplaceVPNConn(c); err != nil {
-		t.Fatal(err)
-	}
-	if err := CloseVPN(); err == nil {
+	c := &VPNConnection{ID: t.Name(), platform: platform, notify: func(string, ConnectionStatus) {}}
+	if err := c.Close(); err == nil {
 		t.Fatal("expected first close to fail")
 	}
-	if err := CloseVPN(); err != nil {
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if platform.attempts != 2 {
