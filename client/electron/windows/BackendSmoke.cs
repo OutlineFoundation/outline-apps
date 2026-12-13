@@ -18,6 +18,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -76,83 +77,79 @@ public static class BackendSmoke {
         pipe.Write(data, 0, data.Length);
     }
 
-    // A Shadowsocks UDP reply has the same address and payload format as the
-    // request. Echo all datagrams because the client also probes UDP health.
-    private static void CheckPacketPath(UdpClient peer) {
-        peer.Client.ReceiveTimeout = 500;
-        using (var stop = new CancellationTokenSource()) {
-            int echoed = 0;
-            var echo = Task.Run(() => {
-                var source = new IPEndPoint(IPAddress.Any, 0);
-                while (!stop.IsCancellationRequested) {
-                    try {
-                        byte[] packet = peer.Receive(ref source);
-                        peer.Send(packet, packet.Length, source);
-                        Interlocked.Increment(ref echoed);
-                    } catch (SocketException e) {
-                        if (e.SocketErrorCode != SocketError.TimedOut) throw;
-                    }
-                }
-            });
+    // Use new application sockets while the TAP media, address and route come up.
+    private static void CheckPacketPath() {
+        var tap = new IPEndPoint(IPAddress.Parse("10.0.85.2"), 0);
+        var target = new IPEndPoint(IPAddress.Parse("192.0.2.75"), 17777);
+        byte[] payload = Guid.NewGuid().ToByteArray();
+        var timer = Stopwatch.StartNew();
+        while (true) {
             try {
-                byte[] payload = Guid.NewGuid().ToByteArray();
-                var tap = new IPEndPoint(IPAddress.Parse("10.0.85.2"), 0);
-                var target = new IPEndPoint(IPAddress.Parse("192.0.2.75"), 17777);
-                var timer = Stopwatch.StartNew();
-                SocketException lastError = null;
-                while (timer.Elapsed < TimeSpan.FromSeconds(30)) {
-                    // Windows can report the TAP media up before its address and
-                    // routes are ready. Select the source again on each attempt.
-                    try {
-                        using (var app = new UdpClient(tap)) {
-                            app.Client.ReceiveTimeout = 1000;
-                            app.Connect(target);
-                            app.Send(payload, payload.Length);
-                            var source = new IPEndPoint(IPAddress.Any, 0);
-                            if (!app.Receive(ref source).SequenceEqual(payload))
-                                throw new Exception("Unexpected tunneled payload");
-                            Console.WriteLine("UDP round trip via TAP, lwIP and the loopback Shadowsocks endpoint");
-                            return;
-                        }
-                    } catch (SocketException e) {
-                        if (e.SocketErrorCode != SocketError.TimedOut && e.SocketErrorCode != SocketError.HostUnreachable &&
-                            e.SocketErrorCode != SocketError.NetworkUnreachable && e.SocketErrorCode != SocketError.NetworkDown &&
-                            e.SocketErrorCode != SocketError.AddressNotAvailable) throw;
-                        lastError = e;
-                        Thread.Sleep(250);
-                    }
+                using (var app = new UdpClient(tap)) {
+                    app.Client.ReceiveTimeout = 1000;
+                    app.Connect(target);
+                    app.Send(payload, payload.Length);
+                    var source = new IPEndPoint(IPAddress.Any, 0);
+                    if (!app.Receive(ref source).SequenceEqual(payload))
+                        throw new Exception("Unexpected tunneled UDP payload");
                 }
-                throw new Exception("No tunneled UDP reply after 30 seconds. Loopback datagrams echoed: " +
-                    echoed + ". Last socket error: " + lastError, lastError);
-            } finally {
-                stop.Cancel();
-                echo.GetAwaiter().GetResult();
+                break;
+            } catch (SocketException e) {
+                if (timer.Elapsed >= TimeSpan.FromSeconds(30) ||
+                    (e.SocketErrorCode != SocketError.TimedOut && e.SocketErrorCode != SocketError.HostUnreachable &&
+                     e.SocketErrorCode != SocketError.NetworkUnreachable && e.SocketErrorCode != SocketError.NetworkDown &&
+                     e.SocketErrorCode != SocketError.AddressNotAvailable)) throw;
+                Thread.Sleep(250);
             }
         }
+        using (var app = new TcpClient(tap)) {
+            app.ReceiveTimeout = 5000;
+            app.Connect(target);
+            var stream = app.GetStream();
+            stream.Write(payload, 0, payload.Length);
+            using (var reader = new BinaryReader(stream)) {
+                if (!reader.ReadBytes(payload.Length).SequenceEqual(payload))
+                    throw new Exception("Unexpected tunneled TCP payload");
+            }
+        }
+        Console.WriteLine("UDP and TCP round trips via TAP, lwIP and the loopback Shadowsocks endpoint");
+    }
+
+    private static NamedPipeServerStream ServicePipe() {
+        return new NamedPipeServerStream("OutlineServicePipe", PipeDirection.InOut, 1, PipeTransmissionMode.Message);
+    }
+
+    private static Task Serve(NamedPipeServerStream pipe, int index, bool offline) {
+        return Task.Run(() => {
+            pipe.WaitForConnection();
+            Receive(pipe, "configureRouting");
+            Reply(pipe, "configureRouting", offline ? -1 : index);
+            if (offline) Reply(pipe, "statusChanged", index);
+            Receive(pipe, "resetRouting");
+            Reply(pipe, "resetRouting", index);
+        });
+    }
+
+    private static void CloseVPN(Task server) {
+        Call("CloseVPN", "");
+        ExpectState("Disconnecting");
+        ExpectState("Disconnected");
+        if (!server.Wait(10000)) throw new Exception("Missing reset acknowledgement");
     }
 
     public static void Run(string backendDir, int index) {
         if (!SetDllDirectory(backendDir)) throw new System.ComponentModel.Win32Exception();
+        int port = Int32.Parse(Environment.GetEnvironmentVariable("OUTLINE_TEST_PEER_PORT"));
+        string request = "{\"vpn\":{\"id\":\"test\"},\"client\":\"transport: {endpoint: '127.0.0.1:" + port + "', cipher: chacha20-ietf-poly1305, secret: test}\"";
         int token = RegisterCallback(listener);
         try {
             Call("SetVPNStateChangeListener", token.ToString());
-            // The test pipe supplies gateway responses. Only the UDP test address
-            // is routed through the installed TAP and real lwIP.
-            using (var peer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
-            using (var pipe = new NamedPipeServerStream("OutlineServicePipe", PipeDirection.InOut, 1, PipeTransmissionMode.Message)) {
-                var server = Task.Run(() => {
-                    pipe.WaitForConnection();
-                    Receive(pipe, "configureRouting");
-                    Reply(pipe, "configureRouting", -1);
-                    Reply(pipe, "statusChanged", index);
-                    Receive(pipe, "resetRouting");
-                    Reply(pipe, "resetRouting", index);
-                });
-                int port = ((IPEndPoint)peer.Client.LocalEndPoint).Port;
-                Call("EstablishVPN", "{\"vpn\":{\"id\":\"test\"},\"isAutoConnect\":true,\"client\":\"transport: {endpoint: '127.0.0.1:" + port + "', cipher: chacha20-ietf-poly1305, secret: test}\"}");
+            using (var pipe = ServicePipe()) {
+                var server = Serve(pipe, index, true);
+                Call("EstablishVPN", request + ",\"isAutoConnect\":true}");
                 ExpectState("Connecting");
                 ExpectState("Connected");
-                CheckPacketPath(peer);
+                CheckPacketPath();
                 int baseline = 0;
                 using (Process self = Process.GetCurrentProcess()) {
                     for (int cycle = 0; cycle < 105; cycle++) {
@@ -166,11 +163,15 @@ public static class BackendSmoke {
                     Console.WriteLine("Process handles after warm-up: {0}, after 100 TAP reopens: {1}", baseline, self.HandleCount);
                     if (self.HandleCount > baseline + 16) throw new Exception("TAP handles grew across reconnects");
                 }
-                CheckPacketPath(peer);
-                Call("CloseVPN", "");
-                ExpectState("Disconnecting");
-                ExpectState("Disconnected");
-                if (!server.Wait(10000)) throw new Exception("Missing reset acknowledgement");
+                CheckPacketPath();
+                CloseVPN(server);
+            }
+            using (var pipe = ServicePipe()) {
+                var server = Serve(pipe, index, false);
+                Call("EstablishVPN", request + "}");
+                ExpectState("Connecting");
+                ExpectState("Connected");
+                CloseVPN(server);
             }
         } finally { UnregisterCallback(token); }
     }

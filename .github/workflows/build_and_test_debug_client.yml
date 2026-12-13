@@ -186,12 +186,19 @@ jobs:
       - name: Record SHA-256 of the source-built helpers
         working-directory: ${{ env.WINDOWS_BUILD_DIR }}/helpers
         run: sha256sum OutlineService.exe smartdnsblock.exe > ../installer/helpers.sha256
+      - name: Build the loopback test peer
+        env:
+          GOOS: windows
+          GOARCH: ${{ matrix.goArch }}
+          CGO_ENABLED: '0'
+        run: go build -o "$WINDOWS_BUILD_DIR/installer/test-peer.exe" ./client/electron/windows/testdata/shadowsocks_echo.go
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-installer-${{ matrix.arch }}
           path: |
             ${{ env.WINDOWS_BUILD_DIR }}/installer/Outline-Client-${{ matrix.arch }}.exe
             ${{ env.WINDOWS_BUILD_DIR }}/installer/helpers.sha256
+            ${{ env.WINDOWS_BUILD_DIR }}/installer/test-peer.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
