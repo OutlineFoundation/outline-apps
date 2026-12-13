@@ -110,8 +110,8 @@ public static class BackendSmoke {
         int token = RegisterCallback(listener);
         try {
             Call("SetVPNStateChangeListener", token.ToString());
-            // Supply only the gateway responses. No capture routes are installed
-            // on the CI runner. Forwarding uses the installed TAP and real lwIP.
+            // The test pipe supplies gateway responses. Only the UDP test address
+            // is routed through the installed TAP and real lwIP.
             using (var peer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
             using (var pipe = new NamedPipeServerStream("OutlineServicePipe", PipeDirection.InOut, 1, PipeTransmissionMode.Message)) {
                 var server = Task.Run(() => {
@@ -123,7 +123,7 @@ public static class BackendSmoke {
                     Reply(pipe, "resetRouting", index);
                 });
                 int port = ((IPEndPoint)peer.Client.LocalEndPoint).Port;
-                Call("EstablishVPN", "{\"vpn\":{\"id\":\"test\"},\"isAutoConnect\":true,\"client\":\"transport: {$type: shadowsocks, endpoint: '127.0.0.1:" + port + "', cipher: chacha20-ietf-poly1305, secret: test}\"}");
+                Call("EstablishVPN", "{\"vpn\":{\"id\":\"test\"},\"isAutoConnect\":true,\"client\":\"transport: {endpoint: '127.0.0.1:" + port + "', cipher: chacha20-ietf-poly1305, secret: test}\"}");
                 ExpectState("Connecting");
                 ExpectState("Connected");
                 CheckPacketPath(peer);

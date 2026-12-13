@@ -81,7 +81,7 @@ Add-Type -Path @(
 [GatewayRoutesTest]::Run()
 
 # Test the installed DLL in a matching process. A local test pipe supplies
-# gateway events without changing the runner's routes or DNS filters.
+# gateway events. Only the documentation address used by the UDP test is routed to TAP.
 $tap = Get-NetAdapter -Name 'outline-tap0'
 $env:OUTLINE_TEST_UPLINK = (Get-NetIPAddress -IPAddress '127.0.0.1' -AddressFamily IPv4).InterfaceIndex
 $env:OUTLINE_TEST_DLL_DIR = Join-Path $installDir $backendDir

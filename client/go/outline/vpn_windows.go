@@ -36,11 +36,13 @@ type windowsSession struct {
 	req        establishVpnRequestJSON
 	cancel     context.CancelFunc
 	power      chan bool
-	ready      chan error
+	ready      chan struct{}
 	done       chan struct{}
+	runErr     error
 	cleanupErr error
 	state      vpn.ConnectionStatus
 }
+
 type vpnAPI struct {
 	mu      sync.Mutex
 	session *windowsSession
@@ -61,53 +63,53 @@ func (api *vpnAPI) Establish(input string) error {
 		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &windowsSession{req: req, cancel: cancel, power: make(chan bool, 1), ready: make(chan error, 1), done: make(chan struct{})}
+	s := &windowsSession{req: req, cancel: cancel, power: make(chan bool, 1), ready: make(chan struct{}), done: make(chan struct{})}
 	api.session = s
 	go func() {
 		defer close(s.done)
 		defer cancel()
 		s.status(vpn.ConnectionConnecting)
-		err := s.run(ctx)
+		s.runErr = s.run(ctx)
 		s.status(vpn.ConnectionDisconnected)
-		if err != nil {
-			if !errors.Is(err, context.Canceled) {
-				slog.Warn("Windows VPN ended", "err", err)
-			}
-			select {
-			case s.ready <- err:
-			default:
-			}
+		if s.runErr != nil && !errors.Is(s.runErr, context.Canceled) {
+			slog.Warn("Windows VPN ended", "err", s.runErr)
 		}
 	}()
 	api.mu.Unlock()
-	return <-s.ready
+	select {
+	case <-s.ready:
+		return nil
+	case <-s.done:
+		return s.runErr
+	}
 }
+
 func (api *vpnAPI) Close() error {
 	api.mu.Lock()
 	defer api.mu.Unlock()
 	return api.stopLocked()
 }
+
 func (api *vpnAPI) stopLocked() error {
 	s := api.session
 	if s == nil {
 		return nil
 	}
 	s.cancel()
-	<-s.done
+	select {
+	case <-s.done:
+	case <-time.After(45 * time.Second):
+		return platerrors.PlatformError{Code: platerrors.DisconnectSystemVPNFailed, Message: "timed out waiting for Windows VPN to stop"}
+	}
 	if s.cleanupErr != nil {
-		// A service restart can break the original pipe before resetRouting.
-		p, err := dialRouting(context.Background())
-		if err != nil {
-			return err
-		}
-		defer p.close()
-		if err := p.reset(); err != nil {
+		if err := resetAfterPipeLoss(); err != nil {
 			return err
 		}
 	}
 	api.session = nil
 	return nil
 }
+
 func setVPNSuspended(suspended bool) {
 	api := getSingletonVPNAPI()
 	api.mu.Lock()
@@ -120,6 +122,7 @@ func setVPNSuspended(suspended bool) {
 		s.power <- suspended
 	}
 }
+
 func (s *windowsSession) status(state vpn.ConnectionStatus) {
 	if state != s.state {
 		s.state = state
@@ -137,6 +140,16 @@ func dialRouting(ctx context.Context) (*routingPipe, error) {
 	return openRoutingPipe(c), nil
 }
 
+// A service restart can break the original pipe with routes still installed.
+func resetAfterPipeLoss() error {
+	p, err := dialRouting(context.Background())
+	if err != nil {
+		return err
+	}
+	defer p.close()
+	return p.reset()
+}
+
 func (s *windowsSession) run(ctx context.Context) error {
 	if !s.req.IsAutoConnect {
 		c, err := new(ClientConfig).new(s.req.VPN.ID, s.req.Client)
@@ -151,9 +164,12 @@ func (s *windowsSession) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer p.close()
 	defer func() {
 		s.cleanupErr = p.reset()
+		p.close()
+		if s.cleanupErr != nil {
+			s.cleanupErr = resetAfterPipeLoss()
+		}
 		if s.cleanupErr != nil {
 			slog.Warn("reset Windows routing", "err", s.cleanupErr)
 		}
@@ -212,7 +228,7 @@ func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingRep
 	} else if !s.req.IsAutoConnect {
 		return errors.New("OutlineService returned no gateway")
 	}
-	s.ready <- nil
+	close(s.ready)
 	for {
 		select {
 		case <-ctx.Done():

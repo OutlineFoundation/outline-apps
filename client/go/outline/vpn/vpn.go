@@ -74,7 +74,6 @@ type VPNConnection struct {
 	cancelEst  context.CancelFunc
 	wgEst      sync.WaitGroup
 	forwarding *Forwarder
-	closeOnce  sync.Once
 	closed     chan struct{}
 	closeErr   error
 
@@ -209,7 +208,7 @@ func closeVPNNoLock() (err error) {
 	c.cancelEst()
 	c.wgEst.Wait()
 	c.setStatus(ConnectionDisconnecting)
-	c.closeOnce.Do(func() {
+	if c.closed == nil {
 		c.closed = make(chan struct{})
 		go func() {
 			defer close(c.closed)
@@ -222,10 +221,13 @@ func closeVPNNoLock() (err error) {
 				c.proxy.Close()
 			}
 		}()
-	})
+	}
 	select {
 	case <-c.closed:
 		if c.closeErr != nil {
+			// The workers have exited. A later Close can retry platform
+			// cleanup without re-closing the shared lwIP device.
+			c.forwarding, c.proxy, c.closed = nil, nil, nil
 			return c.closeErr
 		}
 		c.setStatus(ConnectionDisconnected)

@@ -216,7 +216,7 @@ jobs:
         with:
           name: windows-installer-${{ matrix.arch }}
           path: ${{ runner.temp }}/installer
-      - name: Install Outline and open the service pipe
+      - name: Exercise the installed Windows VPN backend
         timeout-minutes: 7
         shell: pwsh
         run: |

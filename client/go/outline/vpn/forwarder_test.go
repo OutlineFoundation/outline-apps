@@ -15,6 +15,8 @@
 package vpn
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net"
 	"testing"
@@ -49,5 +51,35 @@ func TestForwarderReplacement(t *testing.T) {
 		}
 		<-f.Done()
 		proxy.Close()
+	}
+}
+
+type retryCleanup struct{ attempts int }
+
+func (*retryCleanup) Establish(context.Context) error { return nil }
+func (*retryCleanup) TUN() io.ReadWriteCloser         { return nil }
+func (c *retryCleanup) Close() error {
+	c.attempts++
+	if c.attempts == 1 {
+		return errors.New("temporary routing error")
+	}
+	return nil
+}
+
+func TestCloseRetriesPlatformCleanup(t *testing.T) {
+	platform := &retryCleanup{}
+	_, cancel := context.WithCancel(context.Background())
+	c := &VPNConnection{ID: t.Name(), cancelEst: cancel, platform: platform}
+	if err := atomicReplaceVPNConn(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := CloseVPN(); err == nil {
+		t.Fatal("expected first close to fail")
+	}
+	if err := CloseVPN(); err != nil {
+		t.Fatal(err)
+	}
+	if platform.attempts != 2 {
+		t.Fatalf("got %d platform close calls", platform.attempts)
 	}
 }
