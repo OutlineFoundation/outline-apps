@@ -18,58 +18,42 @@ import {
   TunnelStatus,
 } from '../web/app/outline_server_repository/vpn';
 
-// TODO: Separate this config into LinuxVpnConfig and WindowsVpnConfig. Some fields may share.
-interface VpnConfig {
-  id: string;
-  interfaceName: string;
-  connectionName: string;
-  ipAddress: string;
-  dnsLinkLocalAddress: string;
-  routingTableId: number;
-  routingPriority: number;
-  protectionMark: number;
-}
+export async function establishVpn(
+  tsRequest: StartRequestJson,
+  isAutoConnect: boolean
+) {
+  const linuxOptions =
+    process.platform === 'linux'
+      ? {
+          // TUN device name, use 'outline-tun1' to avoid conflict with old 'outline-tun0'
+          // left behind on machines that previously ran the AppImage build:
+          // https://github.com/OutlineFoundation/outline-apps/blob/client/linux/v1.14.0/client/electron/linux_proxy_controller/outline_proxy_controller.h#L203
+          interfaceName: 'outline-tun1',
 
-interface EstablishVpnRequestJson {
-  vpn: VpnConfig;
-  client: string;
-}
+          // Network Manager connection name, Use "TUN Connection" instead of "VPN Connection"
+          // because Network Manager has a dedicated "VPN Connection" concept that we did not implement
+          connectionName: 'Outline TUN Connection',
 
-export async function establishVpn(tsRequest: StartRequestJson) {
-  const goRequest: EstablishVpnRequestJson = {
-    vpn: {
-      id: tsRequest.id,
+          // TUN IP, use '10.0.85.5' to avoid conflict with old '10.0.85.1'
+          // left behind on machines that previously ran the AppImage build:
+          // https://github.com/OutlineFoundation/outline-apps/blob/client/linux/v1.14.0/client/electron/linux_proxy_controller/outline_proxy_controller.h#L204
+          ipAddress: '10.0.85.5',
 
-      // TUN device name, use 'outline-tun1' to avoid conflict with old 'outline-tun0'
-      // left behind on machines that previously ran the AppImage build:
-      // https://github.com/OutlineFoundation/outline-apps/blob/client/linux/v1.14.0/client/electron/linux_proxy_controller/outline_proxy_controller.h#L203
-      interfaceName: 'outline-tun1',
+          // A "fake" local DNS resolver. Outline will intercept the real resolver at this address.
+          // Must align with: client/go/outline/configregistry/outline_dns_intercept.go
+          dnsLinkLocalAddress: '169.254.113.53',
 
-      // Network Manager connection name, Use "TUN Connection" instead of "VPN Connection"
-      // because Network Manager has a dedicated "VPN Connection" concept that we did not implement
-      connectionName: 'Outline TUN Connection',
-
-      // TUN IP, use '10.0.85.5' to avoid conflict with old '10.0.85.1'
-      // left behind on machines that previously ran the AppImage build:
-      // https://github.com/OutlineFoundation/outline-apps/blob/client/linux/v1.14.0/client/electron/linux_proxy_controller/outline_proxy_controller.h#L204
-      ipAddress: '10.0.85.5',
-
-      // A "fake" local DNS resolver. Outline will intercept the real resolver at this address.
-      // Must align with: client/go/outline/configregistry/outline_dns_intercept.go
-      dnsLinkLocalAddress: '169.254.113.53',
-
-      // Outline magic numbers, 7113 and 0x711E visually resembles "T L I E" in "ouTLInE"
-      routingTableId: 7113,
-      routingPriority: 0x711e,
-      protectionMark: 0x711e,
-    },
-
-    // The actual client config
+          // Outline magic numbers, 7113 and 0x711E visually resembles "T L I E" in "ouTLInE"
+          routingTableId: 7113,
+          routingPriority: 0x711e,
+          protectionMark: 0x711e,
+        }
+      : {};
+  const goRequest = {
+    vpn: {id: tsRequest.id, ...linuxOptions},
     client: tsRequest.client,
+    isAutoConnect,
   };
-
-  // The request looks like:
-  // {"vpn": {...}, "firstHop": "...", "client": "..."}
   await invokeGoMethod('EstablishVPN', JSON.stringify(goRequest));
 }
 

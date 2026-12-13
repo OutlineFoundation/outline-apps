@@ -373,10 +373,10 @@ namespace OutlineService
 
             try
             {
+                this.proxyIp = proxyIp; // Keep listening for the first gateway during offline auto-connect.
                 GetSystemIpv4Gateway(proxyIp);
 
                 eventLog.WriteEntry($"connecting via gateway at {gatewayIp} on interface {gatewayInterfaceIndex}");
-                this.proxyIp = proxyIp;
 
                 try
                 {

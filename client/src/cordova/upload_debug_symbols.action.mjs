@@ -196,7 +196,7 @@ async function collectAndroidDebugFiles() {
 
 /**
  * Returns the Go-built native artifacts for a desktop (Electron) build: the
- * backend shared library and the tun2socks binary, from
+ * backend shared library, from
  * output/client/<platform>-<goArch>/. These are shipped unstripped (see the
  * Taskfile electron task), so the copies on disk carry the DWARF we upload.
  * @param {string} platform 'linux' | 'windows'
@@ -216,9 +216,7 @@ async function collectElectronDebugFiles(platform, goArch) {
     `${platform}-${goArch}`
   );
   const candidates =
-    platform === 'windows'
-      ? ['backend.dll', 'tun2socks.exe']
-      : ['libbackend.so', 'tun2socks'];
+    platform === 'windows' ? ['backend.dll'] : ['libbackend.so'];
 
   const files = [];
   for (const name of candidates) {

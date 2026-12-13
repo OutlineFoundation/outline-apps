@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package main
+package outline
 
 import (
 	"encoding/binary"
@@ -31,13 +31,6 @@ const (
 	IP_ADD_IFLIST = 29 // value: 32bit DWORD (IF_INDEX in native byte order)
 	IP_UNICAST_IF = 31 // value: 32bit DWORD (IF_INDEX in network byte order)
 )
-
-func newBaseDialersWithAdapter(nicIdx int) (transport.StreamDialer, transport.PacketDialer, transport.PacketListener, error) {
-	tcp := newTCPDialerWithAdapter(nicIdx)
-	udp := newUDPDialerWithAdapter(nicIdx)
-	udpListener := newUDPListenerWithAdapter(nicIdx)
-	return tcp, udp, udpListener, nil
-}
 
 func newTCPDialerWithAdapter(nicIdx int) transport.StreamDialer {
 	nicIdxBigEnd := toBigEndianInt(nicIdx)

@@ -36,7 +36,7 @@ export async function invokeGoMethod(
 ): Promise<string> {
   console.debug(`[Backend] - calling InvokeMethod "${method}" ...`);
   const result = await getDefaultBackendChannel().invokeMethod(method, input);
-  console.debug(`[Backend] - InvokeMethod "${method}" returned`, result);
+  console.debug(`[Backend] - InvokeMethod "${method}" returned`);
   if (result.ErrorJson) {
     throw new Error(result.ErrorJson);
   }

@@ -1,4 +1,4 @@
-// Copyright 2025 The Outline Authors
+// Copyright 2024 The Outline Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -14,14 +14,6 @@
 
 //go:build !windows
 
-package main
+package outline
 
-import (
-	"errors"
-
-	"golang.getoutline.org/sdk/transport"
-)
-
-func newBaseDialersWithAdapter(nicIdx int) (transport.StreamDialer, transport.PacketDialer, transport.PacketListener, error) {
-	return nil, nil, nil, errors.ErrUnsupported
-}
+func setVPNSuspended(bool) {}

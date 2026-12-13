@@ -1,0 +1,268 @@
+// Copyright 2024 The Outline Authors
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package outline
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/Microsoft/go-winio"
+
+	"localhost/client/go/outline/configregistry"
+	"localhost/client/go/outline/connectivity"
+	"localhost/client/go/outline/platerrors"
+	"localhost/client/go/outline/vpn"
+)
+
+// One routing session can span several forwarding clients (uplink changes).
+// Only its run goroutine owns the pipe, forwarding devices and retries.
+type windowsSession struct {
+	req        establishVpnRequestJSON
+	cancel     context.CancelFunc
+	power      chan bool
+	ready      chan error
+	done       chan struct{}
+	cleanupErr error
+	state      vpn.ConnectionStatus
+}
+type vpnAPI struct {
+	mu      sync.Mutex
+	session *windowsSession
+}
+
+var vpnSingleton vpnAPI
+
+func getSingletonVPNAPI() *vpnAPI { return &vpnSingleton }
+
+func (api *vpnAPI) Establish(input string) error {
+	req, err := parseEstablishRequest(input)
+	if err != nil {
+		return err
+	}
+	api.mu.Lock()
+	if err = api.stopLocked(); err != nil {
+		api.mu.Unlock()
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &windowsSession{req: req, cancel: cancel, power: make(chan bool, 1), ready: make(chan error, 1), done: make(chan struct{})}
+	api.session = s
+	go func() {
+		defer close(s.done)
+		defer cancel()
+		s.status(vpn.ConnectionConnecting)
+		err := s.run(ctx)
+		s.status(vpn.ConnectionDisconnected)
+		if err != nil {
+			if !errors.Is(err, context.Canceled) {
+				slog.Warn("Windows VPN ended", "err", err)
+			}
+			select {
+			case s.ready <- err:
+			default:
+			}
+		}
+	}()
+	api.mu.Unlock()
+	return <-s.ready
+}
+func (api *vpnAPI) Close() error {
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	return api.stopLocked()
+}
+func (api *vpnAPI) stopLocked() error {
+	s := api.session
+	if s == nil {
+		return nil
+	}
+	s.cancel()
+	<-s.done
+	if s.cleanupErr != nil {
+		// A service restart can break the original pipe before resetRouting.
+		p, err := dialRouting(context.Background())
+		if err != nil {
+			return err
+		}
+		defer p.close()
+		if err := p.reset(); err != nil {
+			return err
+		}
+	}
+	api.session = nil
+	return nil
+}
+func setVPNSuspended(suspended bool) {
+	api := getSingletonVPNAPI()
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	if s := api.session; s != nil {
+		select {
+		case <-s.power:
+		default:
+		}
+		s.power <- suspended
+	}
+}
+func (s *windowsSession) status(state vpn.ConnectionStatus) {
+	if state != s.state {
+		s.state = state
+		vpn.NotifyState(s.req.VPN.ID, state)
+	}
+}
+
+func dialRouting(ctx context.Context) (*routingPipe, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	c, err := winio.DialPipeContext(ctx, `\\.\pipe\OutlineServicePipe`)
+	if err != nil {
+		return nil, platerrors.PlatformError{Code: "ERR_ROUTING_SERVICE_NOT_RUNNING", Message: "could not open OutlineService pipe", Cause: platerrors.ToPlatformError(err)}
+	}
+	return openRoutingPipe(c), nil
+}
+
+func (s *windowsSession) run(ctx context.Context) error {
+	if !s.req.IsAutoConnect {
+		c, err := new(ClientConfig).new(s.req.VPN.ID, s.req.Client)
+		if err != nil {
+			return err
+		}
+		if err = connectivity.CheckTCPConnectivity(c); err != nil {
+			return err
+		}
+	}
+	p, err := dialRouting(ctx)
+	if err != nil {
+		return err
+	}
+	defer p.close()
+	defer func() {
+		s.cleanupErr = p.reset()
+		if s.cleanupErr != nil {
+			slog.Warn("reset Windows routing", "err", s.cleanupErr)
+		}
+	}()
+	// Existing services require proxyIp as a key. Route selection scans the
+	// default routes independently of its value.
+	if err = p.request("configureRouting", map[string]string{"proxyIp": "", "isAutoConnect": strconv.FormatBool(s.req.IsAutoConnect)}); err != nil {
+		return err
+	}
+	r, err := p.await("configureRouting")
+	if err != nil {
+		return err
+	}
+	return s.forwardOnUplink(ctx, r, p.replies)
+}
+
+func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingReply, replies <-chan routingReply) error {
+	var forwarding *vpn.Forwarder
+	var ended <-chan struct{}
+	var client *Client
+	stop := func() {
+		if forwarding != nil {
+			forwarding.Close()
+			client.EndSession()
+			forwarding = nil
+			ended = nil
+		}
+	}
+	defer stop()
+	index, _ := strconv.Atoi(initial.GatewayAdapterIndex)
+	suspended := false
+	start := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if index <= 0 || suspended {
+			return nil
+		}
+		var err error
+		forwarding, client, err = s.startForwarding(index)
+		if err == nil {
+			ended = forwarding.Done()
+			s.status(vpn.ConnectionConnected)
+		}
+		return err
+	}
+	var retry <-chan time.Time
+	if index > 0 && !suspended {
+		if err := start(); err != nil {
+			if !s.req.IsAutoConnect {
+				return err
+			}
+			slog.Warn("restore Windows forwarding", "err", err)
+			retry = time.After(2 * time.Second)
+		}
+	} else if !s.req.IsAutoConnect {
+		return errors.New("OutlineService returned no gateway")
+	}
+	s.ready <- nil
+	for {
+		select {
+		case <-ctx.Done():
+			s.status(vpn.ConnectionDisconnecting)
+			return ctx.Err()
+		case r, ok := <-replies:
+			if !ok {
+				return errors.New("OutlineService disconnected")
+			}
+			if r.Action != "statusChanged" {
+				continue
+			}
+			index = 0
+			if r.ConnectionStatus == 0 {
+				index, _ = strconv.Atoi(r.GatewayAdapterIndex)
+			}
+		case suspended = <-s.power:
+		case <-ended:
+			stop()
+			s.status(vpn.ConnectionConnecting)
+			retry = time.After(2 * time.Second)
+			continue
+		case <-retry:
+		}
+		stop()
+		retry = nil
+		s.status(vpn.ConnectionConnecting)
+		if err := start(); err != nil {
+			slog.Warn("restart Windows forwarding", "err", err)
+			retry = time.After(2 * time.Second)
+		}
+	}
+}
+
+func (s *windowsSession) startForwarding(index int) (*vpn.Forwarder, *Client, error) {
+	cfg := ClientConfig{TransportParser: configregistry.NewDefaultTransportProvider(newTCPDialerWithAdapter(index), newUDPDialerWithAdapter(index), newUDPListenerWithAdapter(index))}
+	client, err := s.req.startClient(&cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	local, err := vpn.OpenWindowsTAP()
+	if err != nil {
+		client.EndSession()
+		return nil, nil, platerrors.PlatformError{Code: platerrors.SetupSystemVPNFailed, Message: "open Outline TAP", Cause: platerrors.ToPlatformError(err)}
+	}
+	remote, err := vpn.OpenRemoteDevice(client, client)
+	if err != nil {
+		local.Close()
+		client.EndSession()
+		return nil, nil, err
+	}
+	return vpn.StartForwarding(local, remote, local.Close), client, nil
+}

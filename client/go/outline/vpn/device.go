@@ -21,11 +21,11 @@ import (
 	"log/slog"
 	"sync"
 
-	"localhost/client/go/outline/connectivity"
-	perrs "localhost/client/go/outline/platerrors"
 	"golang.getoutline.org/sdk/network/lwip2transport"
 	"golang.getoutline.org/sdk/network/packetrelay"
 	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/outline/connectivity"
+	perrs "localhost/client/go/outline/platerrors"
 )
 
 // RemoteDevice is an IO device that connects to a remote Outline server.
@@ -54,12 +54,22 @@ func ConnectRemoteDevice(ctx context.Context, sd transport.StreamDialer, pr pack
 
 	dev := &RemoteDevice{sd: sd, pr: pr}
 	dev.tcpCheckDone.Go(dev.checkTCPHealthAndUpdate)
-	dev.ReadWriteCloser, err = lwip2transport.ConfigureDeviceWithRelay(dev.sd, dev.pr)
+	dev.ReadWriteCloser, err = OpenRemoteDevice(dev.sd, dev.pr)
 	if err != nil {
-		return nil, errSetupHandler("remote device failed to configure network stack", err)
+		return nil, err
 	}
 	slog.Debug("remote device lwIP network stack configured")
 
+	return dev, nil
+}
+
+// OpenRemoteDevice configures the shared packet stack. Windows performs the
+// manual connectivity check before the routing service installs capture.
+func OpenRemoteDevice(sd transport.StreamDialer, pr packetrelay.PacketRelay) (io.ReadWriteCloser, error) {
+	dev, err := lwip2transport.ConfigureDeviceWithRelay(sd, pr)
+	if err != nil {
+		return nil, errSetupHandler("remote device failed to configure network stack", err)
+	}
 	return dev, nil
 }
 

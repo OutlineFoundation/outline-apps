@@ -16,23 +16,16 @@ package outline
 
 import (
 	"context"
-	"encoding/json"
+
 	"errors"
 	"log/slog"
-	"strconv"
+
 	"sync"
 
-	"localhost/client/go/outline/callback"
 	"localhost/client/go/outline/configregistry"
-	perrs "localhost/client/go/outline/platerrors"
+
 	"localhost/client/go/outline/vpn"
 )
-
-// establishVpnRequestJSON must match TypeScript's EstablishVpnRequestJson.
-type establishVpnRequestJSON struct {
-	Client string     `json:"client"`
-	VPN    vpn.Config `json:"vpn"`
-}
 
 type vpnAPI struct {
 	client   *Client
@@ -51,50 +44,34 @@ func getSingletonVPNAPI() *vpnAPI {
 //
 // The function returns a non-nil error if the connection fails.
 func (api *vpnAPI) Establish(configStr string) (err error) {
-	var conf establishVpnRequestJSON
-	if err := json.Unmarshal([]byte(configStr), &conf); err != nil {
-		return perrs.PlatformError{
-			Code:    perrs.InvalidConfig,
-			Message: "invalid VPN config format",
-			Cause:   perrs.ToPlatformError(err),
-		}
+	conf, err := parseEstablishRequest(configStr)
+	if err != nil {
+		return err
 	}
-
+	api.clientMu.Lock()
+	defer api.clientMu.Unlock()
 	clientConfig := ClientConfig{}
 	tcp := newFWMarkProtectedTCPDialer(conf.VPN.ProtectionMark)
 	udp := newFWMarkProtectedUDPDialer(conf.VPN.ProtectionMark)
 	udpListener := newFWMarkProtectedUDPListener(conf.VPN.ProtectionMark)
 	clientConfig.TransportParser = configregistry.NewDefaultTransportProvider(tcp, udp, udpListener)
-	result := clientConfig.New(conf.VPN.ID, conf.Client)
-	if result.Error != nil {
-		return result.Error
+	client, err := conf.startClient(&clientConfig)
+	if err != nil {
+		return err
 	}
-	client := result.Client
-
-	if err := client.StartSession(); err != nil {
-		return perrs.PlatformError{
-			Code:    perrs.SetupTrafficHandlerFailed,
-			Message: "failed to start backend client",
-			Cause:   perrs.ToPlatformError(err),
-		}
+	if err := api.closeLocked(); err != nil {
+		client.EndSession()
+		return err
 	}
-	defer func() {
-		if err != nil {
-			if err := client.EndSession(); err != nil {
-				slog.Warn("failed to end backend client session", "err", err)
-			}
+	if _, err = vpn.EstablishVPN(context.Background(), &conf.VPN, client, client); err != nil {
+		client.EndSession()
+		if cleanupErr := vpn.CloseVPN(); cleanupErr != nil {
+			slog.Warn("failed to close VPN after establish error", "err", cleanupErr)
 		}
-	}()
-	_, err = vpn.EstablishVPN(context.Background(), &conf.VPN, client, client)
-
-	api.clientMu.Lock()
-	if api.client != nil {
-		api.client.EndSession()
+		return err
 	}
 	api.client = client
-	api.clientMu.Unlock()
-
-	return err
+	return nil
 }
 
 // closeVPN closes the currently active VPN connection.
@@ -102,6 +79,10 @@ func (api *vpnAPI) Close() error {
 	api.clientMu.Lock()
 	defer api.clientMu.Unlock()
 
+	return api.closeLocked()
+}
+
+func (api *vpnAPI) closeLocked() error {
 	vpnErr := vpn.CloseVPN()
 
 	var sessionErr error
@@ -111,17 +92,4 @@ func (api *vpnAPI) Close() error {
 	}
 
 	return errors.Join(vpnErr, sessionErr)
-}
-
-func setVPNStateChangeListener(cbTokenStr string) error {
-	cbToken, err := strconv.Atoi(cbTokenStr)
-	if err != nil {
-		return perrs.PlatformError{
-			Code:    perrs.InternalError,
-			Message: "invalid callback token",
-			Cause:   perrs.ToPlatformError(err),
-		}
-	}
-	vpn.SetStateChangeListener(callback.Token(cbToken))
-	return nil
 }

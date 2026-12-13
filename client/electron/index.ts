@@ -19,7 +19,6 @@ import * as path from 'path';
 import * as process from 'process';
 import * as url from 'url';
 
-import * as net from '@outline/infrastructure/net';
 import * as Sentry from '@sentry/electron/main';
 import {
   app,
@@ -28,18 +27,16 @@ import {
   Menu,
   MenuItemConstructorOptions,
   nativeImage,
+  powerMonitor,
   shell,
   Tray,
 } from 'electron';
 import {autoUpdater} from 'electron-updater';
 
-import {lookupIp} from './connectivity';
 import {invokeGoMethod} from './go_plugin';
-import {GoVpnTunnel} from './go_vpn_tunnel';
-import {installRoutingServices, RoutingDaemon} from './routing_service';
+import {installRoutingServices} from './routing_service';
 import {TunnelStore} from './tunnel_store';
 import {closeVpn, establishVpn, onVpnStateChanged} from './vpn_service';
-import {VpnTunnel} from './vpn_tunnel';
 import {
   StartRequestJson,
   TunnelStatus,
@@ -68,8 +65,7 @@ const IS_WINDOWS = os.platform() === 'win32';
 //
 // This is attached to the process streams rather than at individual call sites
 // because they are the only common sink: console.* calls across
-// client/electron/*.ts, electron-updater's default console logger, and the
-// debug-mode child-process pipes in process.ts all write here.
+// client/electron/*.ts and electron-updater's default console logger write here.
 function ignoreBrokenPipe(stream: NodeJS.WriteStream): void {
   stream.on('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EPIPE') {
@@ -114,8 +110,6 @@ const TRAY_ICON_IMAGES = {
 const enum Options {
   AUTOSTART = '--autostart',
 }
-
-let currentTunnel: VpnTunnel | undefined;
 
 /**
  * Sentry must be initialized before electron app is ready:
@@ -372,87 +366,19 @@ async function tearDownAutoLaunch() {
   }
 }
 
-// Factory function to create a VPNTunnel instance backed by a network stack
-// specified at build time.
-async function createVpnTunnel(
-  request: StartRequestJson,
-  isAutoConnect: boolean
-): Promise<VpnTunnel> {
-  // We must convert the host from a potential "hostname" to an "IP" address
-  // because startVpn will add a routing table entry that prefixed with this
-  // host (e.g. "<host>/32"), therefore <host> must be an IP address.
-  // TODO: make sure we resolve it in the native code
-  const {host} = net.splitHostPort(request.firstHop);
-  if (!host) {
-    throw new errors.IllegalServerConfiguration('host is missing');
-  }
-  const hostIp = await lookupIp(host);
-  const routing = new RoutingDaemon(hostIp || '', isAutoConnect);
-  const tunnel = new GoVpnTunnel(routing, request.id, request.client);
-  routing.onNetworkChange = tunnel.networkChanged.bind(tunnel);
-  return tunnel;
+let vpnChange = Promise.resolve();
+
+function changeVpn(operation: () => Promise<void>) {
+  const result = vpnChange.then(operation);
+  vpnChange = result.catch(() => {});
+  return result;
 }
 
-// Invoked by both the start-proxying event handler and auto-connect.
-async function startVpn(request: StartRequestJson, isAutoConnect: boolean) {
-  console.debug('startVpn called with request ', JSON.stringify(request));
-
-  if (IS_LINUX) {
-    await establishVpn(request);
-    return;
-  }
-
-  if (currentTunnel) {
-    throw new Error('already connected');
-  }
-
-  currentTunnel = await createVpnTunnel(request, isAutoConnect);
-  if (debugMode) {
-    currentTunnel.enableDebugMode();
-  }
-
-  currentTunnel.onceDisconnected
-    .then(() => {
-      console.log(`disconnected from ${request.id}`);
-      currentTunnel = undefined;
-      setUiTunnelStatus(TunnelStatus.DISCONNECTED, request.id);
-    })
-    .catch(e => {
-      console.error(`failed to disconnect from ${request.id}:`, e);
-      throw e;
-    });
-
-  currentTunnel.onReconnecting(() => {
-    console.log(`reconnecting to ${request.id}`);
-    setUiTunnelStatus(TunnelStatus.RECONNECTING, request.id);
-  });
-
-  currentTunnel.onReconnected(() => {
-    console.log(`reconnected to ${request.id}`);
-    setUiTunnelStatus(TunnelStatus.CONNECTED, request.id);
-  });
-
-  // Don't check connectivity on boot: if the key was revoked or network connectivity is not ready,
-  // we want the system to stay "connected" so that traffic doesn't leak.
-  await currentTunnel.connect(!isAutoConnect);
-  setUiTunnelStatus(TunnelStatus.CONNECTED, request.id);
-}
-
-// Invoked by both the stop-proxying event and quit handler.
 async function stopVpn() {
-  if (IS_LINUX) {
-    await Promise.all([closeVpn(), tearDownAutoLaunch()]);
-    return;
-  }
-
-  if (!currentTunnel) {
-    return;
-  }
-
-  const onceDisconnected = currentTunnel.onceDisconnected;
-  void currentTunnel.disconnect();
-  await tearDownAutoLaunch();
-  await onceDisconnected;
+  return changeVpn(async () => {
+    await closeVpn();
+    await tearDownAutoLaunch();
+  });
 }
 
 function setUiTunnelStatus(status: TunnelStatus, tunnelId: string) {
@@ -495,8 +421,19 @@ function main() {
     // TODO(fortuna): Start the app with the window hidden on auto-start?
     setupWindow();
 
-    if (IS_LINUX) {
-      await onVpnStateChanged(setUiTunnelStatus);
+    await onVpnStateChanged(setUiTunnelStatus);
+    if (IS_WINDOWS) {
+      // Preserve event order across asynchronous native calls.
+      let powerChange = Promise.resolve();
+      const notify = (method: string) => {
+        powerChange = powerChange
+          .then(async () => {
+            await invokeGoMethod(method, '');
+          })
+          .catch(err => console.error('VPN power event failed', err));
+      };
+      powerMonitor.on('suspend', () => notify('SuspendWindowsVPN'));
+      powerMonitor.on('resume', () => notify('ResumeWindowsVPN'));
     }
 
     let requestAtShutdown: StartRequestJson | undefined;
@@ -514,7 +451,8 @@ function main() {
       );
       setUiTunnelStatus(TunnelStatus.RECONNECTING, requestAtShutdown.id);
       try {
-        await startVpn(requestAtShutdown, true);
+        const saved = requestAtShutdown;
+        await changeVpn(() => establishVpn(saved, true));
         console.log(`reconnected to ${requestAtShutdown.id}`);
       } catch (e) {
         console.error(`could not reconnect: ${e.name} (${e.message})`);
@@ -570,32 +508,16 @@ function main() {
           //
           // TODO: refactor channel name and namespace to a constant
           const request = JSON.parse(params) as StartRequestJson;
-          // TODO: Rather than first disconnecting, implement a more efficient switchover (as well as
-          //       being faster, this would help prevent traffic leaks - the Cordova clients already do
-          //       this).
-          if (currentTunnel) {
-            console.log('disconnecting from current server...');
-            const onceDisconnected = currentTunnel.onceDisconnected;
-            void currentTunnel.disconnect();
-            await onceDisconnected;
-          }
-
-          console.log(`connecting to ${request.name} (${request.id})...`);
-
-          try {
-            await startVpn(request, false);
-            console.log(`connected to ${request.name} (${request.id})`);
+          await changeVpn(async () => {
+            try {
+              await establishVpn(request, false);
+            } catch (err) {
+              await closeVpn();
+              await tearDownAutoLaunch();
+              throw err;
+            }
             await setupAutoLaunch(request);
-            // Auto-connect requires IPs; the hostname in here has already been resolved (see above).
-            tunnelStore.save(request).catch(() => {
-              console.error('Failed to store tunnel.');
-            });
-          } catch (e) {
-            console.error('could not connect:', e);
-            // clean up the state, no need to await because stopVpn might throw another error which can be ignored
-            void stopVpn();
-            throw e;
-          }
+          });
           break;
         }
 
@@ -605,6 +527,12 @@ function main() {
           await stopVpn();
           return '';
 
+        case 'SuspendWindowsVPN':
+        case 'ResumeWindowsVPN':
+        case 'EstablishVPN':
+        case 'CloseVPN':
+        case 'SetVPNStateChangeListener':
+          throw new Error('VPN lifecycle is managed by Electron main');
         default:
           return await invokeGoMethod(method, params);
       }

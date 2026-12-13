@@ -37,7 +37,7 @@ const ELECTRON_PLATFORM_PACKAGING = {
     builderKey: 'linux',
     targetFormat: 'deb',
     // Binary files to keep outside the asar archive so they can be loaded at runtime.
-    binaryFiles: ['libbackend.so', 'tun2socks'],
+    binaryFiles: ['libbackend.so'],
     // Non-binary files to include in the package alongside the Go output.
     extraPackageFiles: ['client/electron/icons/png'],
   },
@@ -45,7 +45,7 @@ const ELECTRON_PLATFORM_PACKAGING = {
     builderKey: 'win',
     targetFormat: 'nsis',
     // Binary files to keep outside the asar archive so they can be loaded at runtime.
-    binaryFiles: ['backend.dll', 'tun2socks.exe'],
+    binaryFiles: ['backend.dll'],
     extraPackageFiles: [],
   },
 };

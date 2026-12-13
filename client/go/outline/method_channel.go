@@ -76,6 +76,9 @@ type InvokeMethodResult struct {
 // InvokeMethod calls a method by name.
 func InvokeMethod(method string, input string) *InvokeMethodResult {
 	switch method {
+	case "SuspendWindowsVPN", "ResumeWindowsVPN":
+		setVPNSuspended(method == "SuspendWindowsVPN")
+		return &InvokeMethodResult{}
 	case MethodCloseVPN:
 		err := getSingletonVPNAPI().Close()
 		return &InvokeMethodResult{

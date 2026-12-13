@@ -17,14 +17,16 @@ package vpn
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	"localhost/client/go/outline/callback"
 	"golang.getoutline.org/sdk/network/packetrelay"
 	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/outline/callback"
 )
 
 // Config holds the configuration to establish a system-wide [VPNConnection].
@@ -69,8 +71,12 @@ type VPNConnection struct {
 	ID     string           `json:"id"`
 	Status ConnectionStatus `json:"status"`
 
-	cancelEst     context.CancelFunc
-	wgEst, wgCopy sync.WaitGroup
+	cancelEst  context.CancelFunc
+	wgEst      sync.WaitGroup
+	forwarding *Forwarder
+	closeOnce  sync.Once
+	closed     chan struct{}
+	closeErr   error
 
 	proxy    *RemoteDevice
 	platform platformVPNConn
@@ -80,13 +86,21 @@ type VPNConnection struct {
 // This package allows at most one active VPN connection at the same time.
 var mu sync.Mutex
 var conn *VPNConnection
-var stateChangeCb callback.Token
+var stateChangeCb atomic.Int64
 
 // setStatus sets the [VPNConnection] Status and calls the stateChangeCb callback.
 func (c *VPNConnection) setStatus(status ConnectionStatus) {
 	c.Status = status
-	if connJson, err := json.Marshal(c); err == nil {
-		callback.DefaultManager().Call(stateChangeCb, string(connJson))
+	NotifyState(c.ID, status)
+}
+
+// NotifyState publishes a desktop connection transition to Electron.
+func NotifyState(id string, status ConnectionStatus) {
+	if connJson, err := json.Marshal(struct {
+		ID     string           `json:"id"`
+		Status ConnectionStatus `json:"status"`
+	}{id, status}); err == nil {
+		callback.DefaultManager().Call(callback.Token(stateChangeCb.Load()), string(connJson))
 	} else {
 		slog.Warn("failed to marshal VPN connection", "err", err)
 	}
@@ -96,7 +110,7 @@ func (c *VPNConnection) setStatus(status ConnectionStatus) {
 // state change listener.
 // The token should have already been registered with the [callback.DefaultManager].
 func SetStateChangeListener(token callback.Token) {
-	stateChangeCb = token
+	stateChangeCb.Store(int64(token))
 }
 
 // EstablishVPN establishes a new active [VPNConnection] connecting to a [ProxyDevice]
@@ -157,8 +171,7 @@ func EstablishVPN(
 		return
 	}
 
-	c.wgCopy.Go(func() { RelayTraffic(c.proxy, c.platform.TUN()) })
-	c.wgCopy.Go(func() { RelayTraffic(c.platform.TUN(), c.proxy) })
+	c.forwarding = StartForwarding(c.platform.TUN(), c.proxy, c.platform.Close)
 
 	slog.Info("vpn connection established", "id", c.ID)
 	return c, nil
@@ -192,57 +205,33 @@ func closeVPNNoLock() (err error) {
 	}
 
 	slog.Debug("terminating the global vpn connection...", "id", conn.ID)
-	conn.setStatus(ConnectionDisconnecting)
-	defer func() {
-		if err == nil {
-			slog.Info("vpn connection terminated", "id", conn.ID)
-			conn.setStatus(ConnectionDisconnected)
-			conn = nil
-		}
-	}()
-
-	// Cancel the Establish process and wait
-	conn.cancelEst()
-	conn.wgEst.Wait()
-
-	// This is the only error that matters
-	if conn.platform != nil {
-		err = conn.platform.Close()
-	}
-
-	// TODO: Implement more sophisticated cancellation
-	// The proxy's Close method might take a long time to return when there are
-	// still outgoing traffic to the proxy in an unreachable network environment.
-	// The conn.wgCopy will also be blocked forever because we are waiting to copy
-	// traffic from the proxy to a local tun device.
-	// Therefore we will close the proxy in a goroutine, and wait for wgCopy to be
-	// done with a timeout value.
-
-	// We can ignore the following error
-	if conn.proxy != nil {
+	c := conn
+	c.cancelEst()
+	c.wgEst.Wait()
+	c.setStatus(ConnectionDisconnecting)
+	c.closeOnce.Do(func() {
+		c.closed = make(chan struct{})
 		go func() {
-			slog.Debug("disconnecting from the remote device ...")
-			if err2 := conn.proxy.Close(); err2 != nil {
-				slog.Warn("failed to disconnect from the remote device")
-			} else {
-				slog.Info("disconnected from the remote device")
+			defer close(c.closed)
+			if c.forwarding != nil {
+				c.closeErr = c.forwarding.Close()
+				return
+			}
+			c.closeErr = c.platform.Close()
+			if c.proxy != nil {
+				c.proxy.Close()
 			}
 		}()
-	}
-
-	closeDone := make(chan struct{})
-
-	// Wait for traffic copy go routines to finish
-	go func() {
-		conn.wgCopy.Wait()
-		close(closeDone)
-	}()
-
+	})
 	select {
+	case <-c.closed:
+		if c.closeErr != nil {
+			return c.closeErr
+		}
+		c.setStatus(ConnectionDisconnected)
+		conn = nil
+		return nil
 	case <-time.After(closeTimeout):
-		slog.Warn("disconnect from the remote device timed out")
-	case <-closeDone:
+		return fmt.Errorf("timed out closing VPN %q", c.ID)
 	}
-
-	return
 }

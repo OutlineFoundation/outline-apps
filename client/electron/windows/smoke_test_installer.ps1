@@ -51,7 +51,7 @@ if ($Architecture -eq 'arm64') {
     $goArch = '386'
 }
 $backendDir = "resources/app.asar.unpacked/output/client/windows-$goArch"
-foreach ($name in 'Outline.exe', 'OutlineService.exe', 'smartdnsblock.exe', "$backendDir/backend.dll", "$backendDir/tun2socks.exe") {
+foreach ($name in 'Outline.exe', 'OutlineService.exe', 'smartdnsblock.exe', "$backendDir/backend.dll") {
     $path = Join-Path $installDir $name
     $reader = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead($path))
     try {
@@ -79,3 +79,24 @@ Add-Type -Path @(
     "$PSScriptRoot/tests/GatewayRoutesTest.cs"
 )
 [GatewayRoutesTest]::Run()
+
+# Test the installed DLL in a matching process. A local test pipe supplies
+# gateway events without changing the runner's routes or DNS filters.
+$gateway = Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' |
+    Sort-Object RouteMetric | Select-Object -First 1
+if (!$gateway) { throw 'Missing test uplink' }
+$env:OUTLINE_TEST_UPLINK = $gateway.InterfaceIndex
+$env:OUTLINE_TEST_DLL_DIR = Join-Path $installDir $backendDir
+$env:OUTLINE_TEST_HARNESS = Join-Path $PSScriptRoot 'BackendSmoke.cs'
+$testShell = if ($Architecture -eq 'ia32') {
+    "$env:SystemRoot/SysWOW64/WindowsPowerShell/v1.0/powershell.exe"
+} else {
+    (Get-Process -Id $PID).Path
+}
+Stop-Service OutlineService
+try {
+    & $testShell -NoProfile -NonInteractive -Command 'try { Add-Type -Path $env:OUTLINE_TEST_HARNESS -ErrorAction Stop; [BackendSmoke]::Run($env:OUTLINE_TEST_DLL_DIR, [int]$env:OUTLINE_TEST_UPLINK) } catch { Write-Error $_; exit 1 }'
+    if ($LASTEXITCODE -ne 0) { throw "Backend smoke test failed ($LASTEXITCODE)" }
+} finally {
+    Start-Service OutlineService
+}

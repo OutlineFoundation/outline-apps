@@ -56,16 +56,6 @@ export function getAppPath() {
   return electronAppPath;
 }
 
-export function pathToEmbeddedTun2socksBinary() {
-  return path.join(
-    unpackedAppPath(),
-    'output',
-    'client',
-    platformBinaryDir(),
-    IS_WINDOWS ? 'tun2socks.exe' : 'tun2socks'
-  );
-}
-
 export function pathToBackendLibrary() {
   return path.join(
     unpackedAppPath(),
