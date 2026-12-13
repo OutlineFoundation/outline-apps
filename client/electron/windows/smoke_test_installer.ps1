@@ -82,10 +82,8 @@ Add-Type -Path @(
 
 # Test the installed DLL in a matching process. A local test pipe supplies
 # gateway events without changing the runner's routes or DNS filters.
-$gateway = Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' |
-    Sort-Object RouteMetric | Select-Object -First 1
-if (!$gateway) { throw 'Missing test uplink' }
-$env:OUTLINE_TEST_UPLINK = $gateway.InterfaceIndex
+$tap = Get-NetAdapter -Name 'outline-tap0'
+$env:OUTLINE_TEST_UPLINK = (Get-NetIPAddress -IPAddress '127.0.0.1' -AddressFamily IPv4).InterfaceIndex
 $env:OUTLINE_TEST_DLL_DIR = Join-Path $installDir $backendDir
 $env:OUTLINE_TEST_HARNESS = Join-Path $PSScriptRoot 'BackendSmoke.cs'
 $testShell = if ($Architecture -eq 'ia32') {
@@ -95,8 +93,10 @@ $testShell = if ($Architecture -eq 'ia32') {
 }
 Stop-Service OutlineService
 try {
+    $testRoute = New-NetRoute -DestinationPrefix 192.0.2.75/32 -InterfaceIndex $tap.ifIndex -NextHop 10.0.85.1 -PolicyStore ActiveStore -ErrorAction Stop
     & $testShell -NoProfile -NonInteractive -Command 'try { Add-Type -Path $env:OUTLINE_TEST_HARNESS -ErrorAction Stop; [BackendSmoke]::Run($env:OUTLINE_TEST_DLL_DIR, [int]$env:OUTLINE_TEST_UPLINK) } catch { Write-Error $_; exit 1 }'
     if ($LASTEXITCODE -ne 0) { throw "Backend smoke test failed ($LASTEXITCODE)" }
 } finally {
+    if ($testRoute) { $testRoute | Remove-NetRoute -Confirm:$false }
     Start-Service OutlineService
 }

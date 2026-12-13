@@ -15,7 +15,9 @@
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -73,6 +75,36 @@ public static class BackendSmoke {
         pipe.Write(data, 0, data.Length);
     }
 
+    // A Shadowsocks UDP reply carries the same address and payload format as
+    // the request. Echoing one ciphertext datagram gives us a local peer.
+    private static void CheckPacketPath(UdpClient peer) {
+        var echo = Task.Run(() => {
+            var source = new IPEndPoint(IPAddress.Any, 0);
+            byte[] packet = peer.Receive(ref source);
+            peer.Send(packet, packet.Length, source);
+        });
+        using (var app = new UdpClient()) {
+            app.Connect("192.0.2.75", 17777);
+            app.Client.ReceiveTimeout = 1000;
+            byte[] payload = Guid.NewGuid().ToByteArray();
+            var source = new IPEndPoint(IPAddress.Any, 0);
+            // TAP address and media changes propagate asynchronously.
+            for (int i = 0; i < 15; i++) {
+                app.Send(payload, payload.Length);
+                try {
+                    if (!app.Receive(ref source).SequenceEqual(payload))
+                        throw new Exception("Unexpected tunneled payload");
+                    echo.GetAwaiter().GetResult();
+                    Console.WriteLine("UDP round trip via TAP, lwIP and the loopback Shadowsocks endpoint");
+                    return;
+                } catch (SocketException e) {
+                    if (e.SocketErrorCode != SocketError.TimedOut) throw;
+                }
+            }
+            throw new Exception("Timed out waiting for a tunneled UDP reply");
+        }
+    }
+
     public static void Run(string backendDir, int index) {
         if (!SetDllDirectory(backendDir)) throw new System.ComponentModel.Win32Exception();
         int token = RegisterCallback(listener);
@@ -80,6 +112,7 @@ public static class BackendSmoke {
             Call("SetVPNStateChangeListener", token.ToString());
             // Supply only the gateway responses. No capture routes are installed
             // on the CI runner. Forwarding uses the installed TAP and real lwIP.
+            using (var peer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
             using (var pipe = new NamedPipeServerStream("OutlineServicePipe", PipeDirection.InOut, 1, PipeTransmissionMode.Message)) {
                 var server = Task.Run(() => {
                     pipe.WaitForConnection();
@@ -89,9 +122,11 @@ public static class BackendSmoke {
                     Receive(pipe, "resetRouting");
                     Reply(pipe, "resetRouting", index);
                 });
-                Call("EstablishVPN", "{\"vpn\":{\"id\":\"test\"},\"isAutoConnect\":true,\"client\":\"transport: {$type: tcpudp}\"}");
+                int port = ((IPEndPoint)peer.Client.LocalEndPoint).Port;
+                Call("EstablishVPN", "{\"vpn\":{\"id\":\"test\"},\"isAutoConnect\":true,\"client\":\"transport: {$type: shadowsocks, endpoint: '127.0.0.1:" + port + "', cipher: chacha20-ietf-poly1305, secret: test}\"}");
                 ExpectState("Connecting");
                 ExpectState("Connected");
+                CheckPacketPath(peer);
                 int baseline = 0;
                 using (Process self = Process.GetCurrentProcess()) {
                     for (int cycle = 0; cycle < 105; cycle++) {
