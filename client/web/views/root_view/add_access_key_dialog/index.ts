@@ -30,7 +30,7 @@ export class AddAccessKeyDialog extends LitElement {
 
   @state() hasEmptyAccessKey: boolean;
   @state() hasInvalidAccessKey: boolean;
-  /** Set when the validator failed for a reason unrelated to the key. */
+  /** The validator's error when it failed for a reason unrelated to the key. */
   @state() validationErrorMessage: string | null = null;
 
   static styles = css`
@@ -153,13 +153,8 @@ export class AddAccessKeyDialog extends LitElement {
           <md-filled-text-field
             .error=${!this.hasEmptyAccessKey && this.hasInvalidAccessKey}
             @input=${this.edit}
-            error-text="${this.validationErrorMessage
-              ? this.localize(
-                  'add-access-key-dialog-validation-error-text',
-                  'message',
-                  this.validationErrorMessage
-                )
-              : this.localize('add-access-key-dialog-error-text')}"
+            error-text="${this.validationErrorMessage ??
+            this.localize('add-access-key-dialog-error-text')}"
             label="${this.localize('add-access-key-dialog-label')}"
             rows="5"
             type="textarea"
