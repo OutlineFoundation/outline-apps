@@ -21,6 +21,7 @@ import (
 	"net/netip"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -100,4 +101,55 @@ func TestRefreshDirectEndpoints(t *testing.T) {
 		require.Equal(t, address, udp())
 		require.Equal(t, "192.0.2.2:123", literal())
 	}
+}
+
+// The first network answers its DNS probe after the second network has already
+// failed. Further attempts to send to UDP on the second network return an error.
+type delayedUDPProbe struct {
+	release chan struct{}
+	calls   atomic.Int32
+}
+
+func (p *delayedUDPProbe) ListenPacket(context.Context) (net.PacketConn, error) {
+	if p.calls.Add(1) == 1 {
+		<-p.release
+		return new(probeEcho), nil
+	}
+	return nil, errors.New("UDP blocked on the current gateway")
+}
+
+type probeEcho struct {
+	net.PacketConn
+	dest net.Addr
+}
+
+func (p *probeEcho) WriteTo(b []byte, dest net.Addr) (int, error) {
+	p.dest = dest
+	return len(b), nil
+}
+func (p *probeEcho) ReadFrom([]byte) (int, net.Addr, error) { return 1, p.dest, nil }
+func (*probeEcho) SetDeadline(time.Time) error              { return nil }
+func (*probeEcho) Close() error                             { return nil }
+
+func TestLateUDPProbeKeepsCurrentDNSPolicy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pl := &delayedUDPProbe{release: make(chan struct{})}
+		node, err := configyaml.ParseConfigYAML(`$type: tcpudp`)
+		require.NoError(t, err)
+		pair, err := NewDefaultTransportProvider(&transport.TCPDialer{}, nil, pl).Parse(t.Context(), node)
+		require.NoError(t, err)
+		pair.PacketRelay.NotifyNetworkChanged()
+		synctest.Wait() // first probe is blocked
+		pair.PacketRelay.NotifyNetworkChanged()
+		synctest.Wait() // second probe has failed
+		close(pl.release)
+		synctest.Wait() // stale probe has succeeded
+		sender, _, err := pair.PacketRelay.NewAssociation()
+		require.NoError(t, err)
+		defer sender.Close()
+		// The local truncation relay accepts this DNS query. Forwarding it
+		// would call the blocked listener a third time and fail.
+		require.NoError(t, sender.SendPacket(make([]byte, 12), linkLocalDNS))
+		require.Equal(t, int32(2), pl.calls.Load())
+	})
 }
