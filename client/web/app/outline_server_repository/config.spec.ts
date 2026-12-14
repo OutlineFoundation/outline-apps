@@ -75,13 +75,13 @@ describe('parseAccessKey', () => {
 
   it('reports a rejected ss:// key as an invalid configuration', async () => {
     await expectAsync(
-      config.parseAccessKey('ss://invalid@example.com:4321')
+      config.parseAccessKey('ss://cause-invalid-key-error@example.com:4321')
     ).toBeRejectedWithError(InvalidServiceConfiguration);
   });
 
   it('propagates backend failures that are not about the key', async () => {
     await expectAsync(
-      config.parseAccessKey('ss://backend-failure@example.com:4321')
+      config.parseAccessKey('ss://cause-backend-failure@example.com:4321')
     ).toBeRejectedWithError(Error, 'fake backend failure');
   });
 });
