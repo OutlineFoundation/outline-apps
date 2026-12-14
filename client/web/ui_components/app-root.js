@@ -70,6 +70,9 @@ import {mixinBehaviors} from '@polymer/polymer/lib/legacy/class.js';
 import {html} from '@polymer/polymer/lib/utils/html-tag.js';
 import {PolymerElement} from '@polymer/polymer/polymer-element.js';
 
+// eslint-disable-next-line n/no-missing-import
+import {DONATE_URL} from '../app/donate';
+
 // Workaround:
 // https://github.com/PolymerElements/paper-menu-button/issues/101#issuecomment-297856912
 PaperMenuButton.prototype.properties.restoreFocusOnClose.value = false;
@@ -351,6 +354,7 @@ export class AppRoot extends mixinBehaviors(
             root-path="[[rootPath]]"
             version="[[appVersion]]"
             build="[[appBuild]]"
+            donate-url="[[donateUrl]]"
           ></about-view>
           <language-view
             name="language"
@@ -381,6 +385,7 @@ export class AppRoot extends mixinBehaviors(
         show-quit="[[shouldShowQuitButton]]"
         data-collection-page-url="https://getoutline.org/policies/data-collection"
         show-appearance-view="[[showAppearanceView]]"
+        donate-url="[[donateUrl]]"
       ></root-navigation>
 
       <add-access-key-dialog
@@ -609,6 +614,10 @@ export class AppRoot extends mixinBehaviors(
       darkMode: {
         type: Boolean,
         value: false,
+      },
+      donateUrl: {
+        type: String,
+        value: DONATE_URL,
       },
     };
   }
