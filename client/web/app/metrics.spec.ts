@@ -43,28 +43,28 @@ describe('metricErrorCode', () => {
   });
 
   it('maps native errors to stable names', () => {
-    expect(metricErrorCode(new errors.ServerUnreachable())).toEqual(
-      'SERVER_UNREACHABLE'
+    expect(metricErrorCode(new errors.RemoteUdpForwardingDisabled())).toEqual(
+      'UDP_RELAY_NOT_ENABLED'
     );
-    expect(metricErrorCode(new errors.VpnPermissionNotGranted())).toEqual(
-      'VPN_PERMISSION_NOT_GRANTED'
+    expect(metricErrorCode(new errors.VpnStartFailure())).toEqual(
+      'VPN_START_FAILURE'
     );
   });
 
   it('maps config errors to stable names', () => {
-    expect(metricErrorCode(new errors.SessionConfigFetchFailed('x'))).toEqual(
-      'SESSION_CONFIG_FETCH_FAILED'
+    expect(metricErrorCode(new errors.ServerIncompatible('x'))).toEqual(
+      'SERVER_INCOMPATIBLE'
     );
     expect(
-      metricErrorCode(new errors.InvalidServiceConfiguration('x'))
-    ).toEqual('INVALID_SERVICE_CONFIGURATION');
+      metricErrorCode(new errors.ShadowsocksUnsupportedCipher('x'))
+    ).toEqual('UNSUPPORTED_CIPHER');
   });
 
   it('unwraps the cause of a proxy connection failure', () => {
     const e = new errors.ProxyConnectionFailure('failed', {
       cause: new errors.SystemConfigurationException(),
     });
-    expect(metricErrorCode(e)).toEqual('SYSTEM_MISCONFIGURED');
+    expect(metricErrorCode(e)).toEqual('ERR_ROUTING_SERVICE_NOT_RUNNING');
   });
 
   // What the app really receives: native code passes the Go error as JSON and
@@ -85,6 +85,24 @@ describe('metricErrorCode', () => {
       'ERR_INTERNAL_ERROR',
     ]) {
       expect(metricErrorCode(fromGo(code))).toEqual(code);
+    }
+  });
+
+  it('gives a Go failure one name however it reaches the app', () => {
+    // These six codes are rebuilt as a class of their own.
+    for (const code of [
+      'ERR_FETCH_CONFIG_FAILURE',
+      'ERR_INVALID_CONFIG',
+      'ERR_PROXY_SERVER_UNREACHABLE',
+      'ERR_ROUTING_SERVICE_NOT_RUNNING',
+      'ERR_VPN_PERMISSION_NOT_GRANTED',
+      'ERR_PROVIDER',
+    ]) {
+      expect(fromGo(code).name).not.toEqual(code);
+      expect(metricErrorCode(fromGo(code))).toEqual(code);
+      expect(
+        metricErrorCode(new PlatformError(code as GoErrorCode, 'x'))
+      ).toEqual(code);
     }
   });
 
@@ -161,7 +179,7 @@ describe('connectPhase', () => {
       cause: new errors.InvalidServiceConfiguration('x'),
     });
     expect(connectPhase(e)).toEqual('parse');
-    expect(metricErrorCode(e)).toEqual('INVALID_SERVICE_CONFIGURATION');
+    expect(metricErrorCode(e)).toEqual('ERR_INVALID_CONFIG');
   });
 
   it('defaults to the VPN start', () => {
@@ -177,6 +195,10 @@ describe('connectPhase', () => {
 describe('keyKindFromAccessKey', () => {
   it('classifies keys by scheme', () => {
     expect(keyKindFromAccessKey('ss://abc@host:1#name')).toEqual('static');
+    expect(keyKindFromAccessKey(' SSCONF://example.com/key')).toEqual(
+      'dynamic'
+    );
+    expect(keyKindFromAccessKey('HTTPS://example.com/key')).toEqual('dynamic');
     expect(keyKindFromAccessKey('ssconf://example.com/key')).toEqual('dynamic');
     expect(keyKindFromAccessKey(' https://example.com/key ')).toEqual(
       'dynamic'
@@ -205,6 +227,25 @@ describe('transportSummaryFromClientConfig', () => {
     });
     expect(transportSummaryFromClientConfig(config).kind).toEqual(
       'shadowsocks'
+    );
+  });
+
+  it('reads a transport without a type as Shadowsocks, as Go does', () => {
+    const direct = JSON.stringify({
+      transport: {endpoint: 'ss.example.com:4321', cipher: 'c', secret: 's'},
+    });
+    expect(transportSummaryFromClientConfig(direct).kind).toEqual(
+      'shadowsocks'
+    );
+    const overWebsocket = JSON.stringify({
+      transport: {
+        endpoint: {$type: 'websocket', url: 'wss://example.com/tcp'},
+        cipher: 'c',
+        secret: 's',
+      },
+    });
+    expect(transportSummaryFromClientConfig(overWebsocket).kind).toEqual(
+      'shadowsocks+websocket'
     );
   });
 

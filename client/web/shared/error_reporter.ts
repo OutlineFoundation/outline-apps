@@ -22,6 +22,10 @@ import {
   metricsSentryOptions,
 } from './metrics_reporter';
 
+// Where the offline transport keeps the metrics it could not send.
+const OFFLINE_DB_NAME = 'sentry-offline';
+const OFFLINE_STORE_NAME = 'queue';
+
 /**
  * Builds the transport: the usual fetch transport, filtered by the user's data
  * sharing choice, with an offline queue for metrics.
@@ -38,8 +42,65 @@ function makeTransport(metricsConsent: MetricsConsentStore) {
   const makeOfflineTransport = Sentry.makeBrowserOfflineTransport(
     makeConsentGatedTransport(metricsConsent, Sentry.makeFetchTransport)
   );
+  // When the user turns data sharing off, forget the metrics that are still
+  // waiting on the device. The store starts as "off" before the saved choice
+  // is applied, so only a change from on to off counts.
+  let wasEnabled = false;
+  metricsConsent.subscribe(enabled => {
+    if (wasEnabled && !enabled) {
+      void clearQueuedMetrics();
+    }
+    wasEnabled = enabled;
+  });
   return (options: Parameters<typeof makeOfflineTransport>[0]) =>
-    makeOfflineTransport({...options, shouldStore: isMetricEnvelope});
+    makeOfflineTransport({
+      ...options,
+      dbName: OFFLINE_DB_NAME,
+      storeName: OFFLINE_STORE_NAME,
+      shouldStore: isMetricEnvelope,
+    });
+}
+
+/**
+ * Deletes the metrics kept on the device by the offline transport. Only
+ * metrics are ever kept there. Never rejects: failing to clear the queue must
+ * not affect the app, and the metrics in it are dropped when they are sent
+ * anyway, since consent is checked again at that point.
+ */
+export function clearQueuedMetrics(
+  dbName = OFFLINE_DB_NAME,
+  storeName = OFFLINE_STORE_NAME
+): Promise<void> {
+  return new Promise(resolve => {
+    try {
+      const request = indexedDB.open(dbName);
+      // Same schema as the SDK, in case this runs before it has opened the
+      // database.
+      request.onupgradeneeded = () =>
+        request.result.createObjectStore(storeName);
+      request.onerror = () => resolve();
+      request.onsuccess = () => {
+        const db = request.result;
+        try {
+          const transaction = db.transaction(storeName, 'readwrite');
+          transaction.objectStore(storeName).clear();
+          transaction.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          transaction.onerror = transaction.onabort = () => {
+            db.close();
+            resolve();
+          };
+        } catch {
+          db.close();
+          resolve();
+        }
+      };
+    } catch {
+      resolve();
+    }
+  });
 }
 
 export type Tags = {[id: string]: string | boolean | number};

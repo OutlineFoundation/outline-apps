@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import * as Sentry from '@sentry/browser';
+
 import {
   EnvelopeLike,
   filterMetricEnvelope,
@@ -215,6 +217,71 @@ describe('filterMetricEnvelope', () => {
   it('never touches non-metric items', () => {
     const envelope = feedbackEnvelope();
     expect(filterMetricEnvelope(envelope, false)).toBe(envelope);
+  });
+});
+
+describe('with the envelope the SDK really builds', () => {
+  // The other tests use hand-written envelopes. This one goes through the
+  // installed SDK, so that an upgrade which renames the item type or reshapes
+  // the payload fails here instead of silently disabling the filter.
+  async function sdkMetricEnvelope(): Promise<EnvelopeLike> {
+    const sent: EnvelopeLike[] = [];
+    const client = new Sentry.BrowserClient({
+      dsn: 'https://key@example.invalid/1',
+      release: '1.2.3',
+      integrations: [],
+      stackParser: Sentry.defaultStackParser,
+      transport: () => ({
+        send: async envelope => {
+          sent.push(envelope as unknown as EnvelopeLike);
+          return {};
+        },
+        flush: async () => true,
+      }),
+    });
+    const scope = new Sentry.Scope();
+    scope.setClient(client);
+    // No `beforeSendMetric` here, as in the Electron main process.
+    Sentry.metrics.count(MetricName.CONNECT_RESULT, 1, {
+      scope,
+      attributes: {result: 'failure', hostname: 'ss.example.com'},
+    });
+    Sentry.metrics.count('something.else', 1, {scope});
+    await client.flush(1000);
+    return sent.find(isMetricEnvelope);
+  }
+
+  it('recognises it as a metric envelope', async () => {
+    expect(await sdkMetricEnvelope()).toBeDefined();
+  });
+
+  it('drops it when data sharing is off', async () => {
+    expect(filterMetricEnvelope(await sdkMetricEnvelope(), false)).toBeNull();
+  });
+
+  it('keeps only known metrics and allow-listed attributes', async () => {
+    const envelope = await sdkMetricEnvelope();
+    const before = metricsOf(envelope) as Array<
+      SentMetric & {attributes: object}
+    >;
+    expect(before.map(m => m.name)).toEqual([
+      MetricName.CONNECT_RESULT,
+      'something.else',
+    ]);
+    expect(Object.keys(before[0].attributes)).toContain('hostname');
+
+    const after = metricsOf(filterMetricEnvelope(envelope, true)) as Array<
+      SentMetric & {attributes: object}
+    >;
+    expect(after.map(m => m.name)).toEqual([MetricName.CONNECT_RESULT]);
+    expect(Object.keys(after[0].attributes).sort()).toEqual([
+      'result',
+      'sentry.release',
+      'sentry.sdk.name',
+      'sentry.sdk.version',
+    ]);
+    expect(after[0].trace_id).toMatch(/^[0-9a-f]{32}$/);
+    expect(after[0].trace_id).not.toBe(before[0].trace_id);
   });
 });
 

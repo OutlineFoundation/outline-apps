@@ -31,10 +31,13 @@ export function keyKind(server: Pick<Server, 'isDynamic'>): KeyKind {
   return server.isDynamic ? 'dynamic' : 'static';
 }
 
-/** Returns the kind of an access key from its scheme, without parsing it. */
+/**
+ * Returns the kind of an access key from its scheme, without parsing the rest
+ * of it. The scheme is compared the way `parseAccessKey` does, ignoring case.
+ */
 export function keyKindFromAccessKey(accessKey: string): KeyKind {
-  const key = accessKey.trim();
-  return key.startsWith('ssconf://') || key.startsWith('https://')
+  const scheme = accessKey.trim().toLowerCase();
+  return scheme.startsWith('ssconf://') || scheme.startsWith('https://')
     ? 'dynamic'
     : 'static';
 }
@@ -69,9 +72,11 @@ function unwrapConnectionFailure(e: unknown): unknown {
 
 /**
  * Returns a stable code for an error, from a fixed set of values. Errors from
- * Go carry their own `ERR_*` code; errors defined in TypeScript are mapped
- * explicitly because class names do not survive minification. Anything else
- * is `UNKNOWN`: no name or message is ever passed through.
+ * Go carry their own `ERR_*` code. The few that `deserializeError` turns into
+ * a class of their own are mapped back to that code, so that a failure has one
+ * name however it reaches the app. Errors that only exist in TypeScript are
+ * mapped explicitly, because class names do not survive minification.
+ * Anything else is `UNKNOWN`: no name or message is ever passed through.
  */
 export function metricErrorCode(error: unknown): string {
   const e = unwrapConnectionFailure(error);
@@ -83,7 +88,7 @@ export function metricErrorCode(error: unknown): string {
     return UNKNOWN_ERROR;
   }
   if (e instanceof errors.VpnPermissionNotGranted) {
-    return 'VPN_PERMISSION_NOT_GRANTED';
+    return GoErrorCode.VPN_PERMISSION_NOT_GRANTED;
   }
   if (e instanceof errors.InvalidServerCredentials) {
     return 'INVALID_SERVER_CREDENTIALS';
@@ -92,7 +97,7 @@ export function metricErrorCode(error: unknown): string {
     return 'UDP_RELAY_NOT_ENABLED';
   }
   if (e instanceof errors.ServerUnreachable) {
-    return 'SERVER_UNREACHABLE';
+    return GoErrorCode.PROXY_SERVER_UNREACHABLE;
   }
   if (e instanceof errors.IllegalServerConfiguration) {
     return 'ILLEGAL_SERVER_CONFIGURATION';
@@ -101,7 +106,7 @@ export function metricErrorCode(error: unknown): string {
     return 'NO_ADMIN_PERMISSIONS';
   }
   if (e instanceof errors.SystemConfigurationException) {
-    return 'SYSTEM_MISCONFIGURED';
+    return GoErrorCode.ROUTING_SERVICE_NOT_RUNNING;
   }
   if (e instanceof errors.ClientStartFailure) {
     return 'CLIENT_START_FAILURE';
@@ -119,13 +124,13 @@ export function metricErrorCode(error: unknown): string {
     return 'UNEXPECTED';
   }
   if (e instanceof errors.SessionConfigFetchFailed) {
-    return 'SESSION_CONFIG_FETCH_FAILED';
+    return GoErrorCode.FETCH_CONFIG_FAILED;
   }
   if (e instanceof errors.SessionProviderError) {
-    return 'SESSION_PROVIDER_ERROR';
+    return GoErrorCode.PROVIDER_ERROR;
   }
   if (e instanceof errors.InvalidServiceConfiguration) {
-    return 'INVALID_SERVICE_CONFIGURATION';
+    return GoErrorCode.INVALID_CONFIG;
   }
   if (e instanceof errors.ServerIncompatible) {
     return 'SERVER_INCOMPATIBLE';
@@ -228,8 +233,18 @@ export function transportSummaryFromClientConfig(
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return UNKNOWN_TRANSPORT;
   }
+  const transport = (parsed as {transport?: unknown}).transport;
   const walk = new TransportWalk();
-  walk.visit((parsed as {transport?: unknown}).transport);
+  if (
+    transport &&
+    typeof transport === 'object' &&
+    !Array.isArray(transport) &&
+    !('$type' in transport)
+  ) {
+    // Go reads a transport without a `$type` as Shadowsocks.
+    walk.types.add('shadowsocks');
+  }
+  walk.visit(transport);
   if (walk.types.size === 0) {
     return UNKNOWN_TRANSPORT;
   }
