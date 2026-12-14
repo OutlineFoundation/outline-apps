@@ -35,6 +35,7 @@ import {
   Tags,
 } from '../shared/error_reporter';
 import {
+  MetricsApi,
   MetricsConsentStore,
   metricsSentryOptions,
 } from '../shared/metrics_reporter';
@@ -117,6 +118,24 @@ class ElectronVpnInstaller implements VpnInstaller {
   }
 }
 
+// The SDK forwards each metric to the main process, which buffers it. Tell the
+// main process when that happens, so it sends the buffer without waiting for
+// the app to quit.
+function notifyMetricRecorded() {
+  window.electron.methodChannel.send('metrics-recorded');
+}
+
+const metricsApi: MetricsApi = {
+  count(name, value, options) {
+    Sentry.metrics.count(name, value, options);
+    notifyMetricRecorded();
+  },
+  distribution(name, value, options) {
+    Sentry.metrics.distribution(name, value, options);
+    notifyMetricRecorded();
+  },
+};
+
 class ElectronErrorReporter implements OutlineErrorReporter {
   constructor(metricsConsent: MetricsConsentStore) {
     // The main process holds the offline queue, so it must know the user's
@@ -174,7 +193,7 @@ main({
   getClipboard: () => new ElectronClipboard(),
   getErrorReporter: (_, metricsConsent) =>
     new ElectronErrorReporter(metricsConsent),
-  getMetricsApi: () => Sentry.metrics,
+  getMetricsApi: () => metricsApi,
   getPlatformInfo: (): PlatformInfo => {
     const platform = platformNameFromNode(window.electron.os.platform);
     return {

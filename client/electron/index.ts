@@ -130,6 +130,31 @@ let currentTunnel: VpnTunnel | undefined;
 // The user's data sharing choice, mirrored from the renderer.
 const metricsConsent = new MetricsConsentStore();
 
+// How long to wait after a metric is recorded before sending. Metrics recorded
+// together, such as the result and the duration of a connection, then leave
+// in one request.
+const METRICS_FLUSH_DELAY_MS = 1000;
+
+let metricsFlushTimer: NodeJS.Timeout | undefined;
+
+/**
+ * Sends the buffered metrics shortly after one has been recorded.
+ *
+ * The SDK sends buffered metrics periodically, but it only starts that timer
+ * for metrics recorded in this process. Those forwarded by the renderer are
+ * buffered without starting it, and would otherwise wait until the app quits,
+ * or be lost if it is killed first.
+ */
+function scheduleMetricsFlush(): void {
+  if (metricsFlushTimer) {
+    return;
+  }
+  metricsFlushTimer = setTimeout(() => {
+    metricsFlushTimer = undefined;
+    Sentry.flush().catch(e => console.warn('failed to send metrics', e));
+  }, METRICS_FLUSH_DELAY_MS);
+}
+
 function setupSentry(): void {
   // Use 'typeof(v)' instead of '!!v' here to prevent ReferenceError
   if (typeof SENTRY_DSN !== 'undefined' && typeof APP_VERSION !== 'undefined') {
@@ -651,6 +676,9 @@ function main() {
   ipcMain.on('outline-ipc-metrics-consent', (_, enabled: unknown) => {
     metricsConsent.set(enabled === true);
   });
+
+  // The renderer has recorded a metric, which the SDK has buffered here.
+  ipcMain.on('outline-ipc-metrics-recorded', scheduleMetricsFlush);
 
   // TODO: refactor channel name and namespace to a constant
   ipcMain.on(
