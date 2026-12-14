@@ -22,10 +22,10 @@ describe('parseAccessKey', () => {
       if (!params) {
         throw Error('empty transport config');
       }
-      if (params.indexOf('invalid') > -1) {
+      if (params.indexOf('cause-invalid-key-error') > -1) {
         throw new InvalidServiceConfiguration('fake invalid config');
       }
-      if (params.indexOf('backend-failure') > -1) {
+      if (params.indexOf('cause-backend-failure') > -1) {
         throw new Error('fake backend failure');
       }
       return `{"client": ${JSON.stringify(
