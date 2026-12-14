@@ -148,6 +148,7 @@ export async function parseAccessKey(
 function isAccessKeyError(e: unknown): boolean {
   return (
     e instanceof TypeError ||
+    e instanceof URIError ||
     e instanceof errors.ServerUrlInvalid ||
     e instanceof errors.InvalidServiceConfiguration
   );

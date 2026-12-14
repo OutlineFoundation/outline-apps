@@ -79,6 +79,12 @@ describe('parseAccessKey', () => {
     ).toBeRejectedWithError(InvalidServiceConfiguration);
   });
 
+  it('reports a key with a malformed name fragment as invalid', async () => {
+    await expectAsync(
+      config.parseAccessKey('ssconf://example.com/config#100%')
+    ).toBeRejectedWithError(InvalidServiceConfiguration);
+  });
+
   it('propagates backend failures that are not about the key', async () => {
     await expectAsync(
       config.parseAccessKey('ss://cause-backend-failure@example.com:4321')
