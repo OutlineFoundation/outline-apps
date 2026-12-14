@@ -24,7 +24,7 @@ import (
 
 type vpnAPI struct {
 	vpnStateListener
-	uplink   sessionUplink
+	client   *Client
 	conn     *vpn.VPNConnection
 	clientMu sync.Mutex
 }
@@ -51,8 +51,8 @@ func (api *vpnAPI) Establish(configStr string) (err error) {
 		client.EndSession()
 		return err
 	}
-	api.uplink.setClient(client)
-	if err = api.conn.Establish(context.Background(), &api.uplink); err != nil {
+	api.client = client
+	if err = api.conn.Establish(context.Background(), client); err != nil {
 		if cleanupErr := api.closeLocked(); cleanupErr != nil {
 			slog.Warn("failed to close VPN after establish error", "err", cleanupErr)
 		}
@@ -72,7 +72,10 @@ func (api *vpnAPI) Close() error {
 // closeLocked retains the connection if network cleanup needs another attempt.
 // The caller holds clientMu.
 func (api *vpnAPI) closeLocked() error {
-	api.uplink.setClient(nil)
+	if api.client != nil {
+		api.client.EndSession()
+		api.client = nil
+	}
 	if api.conn != nil {
 		if err := api.conn.Close(); err != nil {
 			return err

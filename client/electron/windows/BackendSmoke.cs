@@ -178,6 +178,26 @@ public static class BackendSmoke {
         throw new Exception("UDP association failed to recover on the selected adapter");
     }
 
+    // The peer counts HTTP reports. A one-shot reporter runs once per VPN session
+    // even when its direct sockets change adapters or the TAP device reopens.
+    private static void ExpectOneReport() {
+        var timer = Stopwatch.StartNew();
+        do {
+            using (var tcp = new TcpClient("192.0.2.75", 17778)) {
+                tcp.ReceiveTimeout = 5000;
+                var stream = tcp.GetStream();
+                stream.WriteByte(0);
+                using (var reader = new StreamReader(stream)) {
+                    int count = Int32.Parse(reader.ReadLine());
+                    if (count == 1) return;
+                    if (count > 1) throw new Exception("Reporter restarted during handoff: " + count);
+                }
+            }
+            Thread.Sleep(100);
+        } while (timer.Elapsed < TimeSpan.FromSeconds(5));
+        throw new Exception("Missing initial session report");
+    }
+
     private static NamedPipeServerStream ServicePipe() {
         return new NamedPipeServerStream("OutlineServicePipe", PipeDirection.InOut, 1, PipeTransmissionMode.Message);
     }
@@ -205,7 +225,7 @@ public static class BackendSmoke {
     public static void Run(string backendDir, int index) {
         if (!SetDllDirectory(backendDir)) throw new System.ComponentModel.Win32Exception();
         int port = Int32.Parse(Environment.GetEnvironmentVariable("OUTLINE_TEST_PEER_PORT"));
-        string request = "{\"vpn\":{\"id\":\"test\"},\"client\":\"transport: {endpoint: '127.0.0.1:" + port + "', cipher: chacha20-ietf-poly1305, secret: test}\"";
+        string request = "{\"vpn\":{\"id\":\"test\"},\"client\":\"transport: {endpoint: '127.0.0.1:" + port + "', cipher: chacha20-ietf-poly1305, secret: test}\\nreporter: {$type: http, request: {url: 'http://192.0.2.75/session-report'}}\"";
         int token = RegisterCallback(listener);
         try {
             Call("SetVPNStateChangeListener", token.ToString());
@@ -216,6 +236,7 @@ public static class BackendSmoke {
                 ExpectState("Connected");
                 server.GetAwaiter().GetResult();
                 CheckPacketPath();
+                ExpectOneReport();
                 CheckGatewayChange(pipe, index);
                 int[] counts = new int[3];
                 using (Process self = Process.GetCurrentProcess()) {
@@ -243,6 +264,8 @@ public static class BackendSmoke {
                     }
                 }
                 CheckPacketPath();
+                ExpectOneReport();
+                Console.WriteLine("One session report across gateway changes and power cycles");
                 CloseVPN(pipe, index);
             }
             using (var pipe = ServicePipe()) {

@@ -24,6 +24,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 
 	"github.com/shadowsocks/go-shadowsocks2/socks"
 	"golang.getoutline.org/sdk/transport/shadowsocks"
@@ -44,12 +45,13 @@ func main() {
 	}
 	fmt.Println(streams.Addr().(*net.TCPAddr).Port)
 	go echoPackets(packets, key)
+	var reports atomic.Int32
 	for {
 		conn, err := streams.Accept()
 		if err != nil {
 			log.Fatal(err)
 		}
-		go echoStream(conn, key)
+		go echoStream(conn, key, &reports)
 	}
 }
 
@@ -74,15 +76,25 @@ func echoPackets(conn net.PacketConn, key *shadowsocks.EncryptionKey) {
 	}
 }
 
-func echoStream(conn net.Conn, key *shadowsocks.EncryptionKey) {
+func echoStream(conn net.Conn, key *shadowsocks.EncryptionKey, reports *atomic.Int32) {
 	defer conn.Close()
 	reader, writer := shadowsocks.NewReader(conn, key), shadowsocks.NewWriter(conn, key)
 	dest, err := socks.ReadAddr(reader)
 	if err != nil {
 		return
 	}
+	if dest.String() == "192.0.2.75:17778" {
+		var query [1]byte
+		if _, err := io.ReadFull(reader, query[:]); err == nil {
+			fmt.Fprintln(writer, reports.Load())
+		}
+		return
+	}
 	if strings.HasSuffix(dest.String(), ":80") {
-		if _, err := http.ReadRequest(bufio.NewReader(reader)); err == nil {
+		if req, err := http.ReadRequest(bufio.NewReader(reader)); err == nil {
+			if req.URL.Path == "/session-report" {
+				reports.Add(1)
+			}
 			io.WriteString(writer, "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n")
 		}
 		return

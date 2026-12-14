@@ -86,19 +86,25 @@ func wrapTransportPairWithOutlineDNS(sd *Dialer[transport.StreamConn], pl *Packe
 	}
 
 	onNetworkChanged := func() {
+		// Each probe can promote only its own network to forwarded DNS.
+		// While UDP is unverified the OS can still retry truncated DNS over TCP.
+		policy, err := packetrelay.NewDelegatePacketRelay(relayTrunc)
+		if err != nil {
+			slog.Warn("create DNS policy for network", "err", err)
+			return
+		}
+		relayMain.SetRelay(policy)
 		go func() {
-			if err := connectivity.CheckUDPConnectivity(pl); err == nil {
-				slog.Info("remote device UDP is healthy")
-				relayMain.SetRelay(relayForward)
-			} else {
-				slog.Warn("remote device UDP is not healthy", "err", err)
-				relayMain.SetRelay(relayTrunc)
+			if err := connectivity.CheckUDPConnectivity(pl); err != nil {
+				slog.Debug("UDP health check failed", "err", err)
+				return
 			}
+			policy.SetRelay(relayForward)
 		}()
 	}
 
 	return &TransportPair{
 		&Dialer[transport.StreamConn]{sd.ConnectionProviderInfo, sdForward},
-		&PacketRelay{pl.ConnectionProviderInfo, relayMain, onNetworkChanged},
+		&PacketRelay{ConnectionProviderInfo: pl.ConnectionProviderInfo, PacketRelay: relayMain, NotifyNetworkChanged: onNetworkChanged},
 	}, nil
 }

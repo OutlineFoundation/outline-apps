@@ -77,6 +77,8 @@ type PacketRelay struct {
 	ConnectionProviderInfo
 	packetrelay.PacketRelay
 	NotifyNetworkChanged func()
+	// CloseNetwork releases desktop flows on uplink loss or shutdown.
+	CloseNetwork func()
 }
 
 // DialFunc is a generic dialing function that can return any type of connction given a context and address.

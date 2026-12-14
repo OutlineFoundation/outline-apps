@@ -17,7 +17,9 @@ package outline
 import (
 	"encoding/binary"
 	"errors"
+	"net"
 	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -33,8 +35,12 @@ const (
 
 // adapterControl binds every outbound socket to the gateway's adapter. UDP
 // also restricts incoming datagrams to that interface.
-func adapterControl(index uint32) func(string, string, syscall.RawConn) error {
+func adapterControl(adapter *atomic.Uint32) func(string, string, syscall.RawConn) error {
 	return func(network, _ string, conn syscall.RawConn) error {
+		index := adapter.Load()
+		if index == 0 {
+			return net.ErrClosed
+		}
 		var optErr error
 		err := conn.Control(func(fd uintptr) {
 			// TODO(ipv6): set IPPROTO_IPV6 when IPv6 is enabled.

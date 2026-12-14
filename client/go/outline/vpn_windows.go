@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Microsoft/go-winio"
@@ -197,17 +198,29 @@ func (s *windowsSession) run(ctx context.Context) error {
 // forwardOnUplink keeps TAP and lwIP alive as the gateway changes. Only sleep,
 // a device failure or the end of the routing session closes the forwarder.
 func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingReply, replies <-chan routingReply) error {
-	var uplink sessionUplink
+	var adapter atomic.Uint32
+	var client *Client
 	var forwarding *vpn.Forwarder
 	var ended <-chan struct{}
+	pause := func() {
+		adapter.Store(0)
+		if client != nil {
+			client.closeNetwork()
+		}
+	}
 	stop := func() {
-		uplink.setClient(nil)
+		pause()
 		if forwarding != nil {
 			forwarding.Close()
 			forwarding, ended = nil, nil
 		}
 	}
-	defer stop()
+	defer func() {
+		stop()
+		if client != nil {
+			client.EndSession()
+		}
+	}()
 
 	index := initial.gatewayIndex()
 	suspended := false
@@ -218,17 +231,23 @@ func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingRep
 		if index == 0 || suspended {
 			return nil
 		}
-		// Rebuilding the upstream transport refreshes first-hop DNS and probes
-		// UDP reachability on this network. Established TCP streams own their sockets.
-		client, err := s.req.startClient(adapterControl(index))
-		if err != nil {
-			return err
-		}
-		uplink.setClient(client)
-		if forwarding == nil {
-			forwarding, err = openWindowsForwarder(&uplink)
+		adapter.Store(index)
+		var err error
+		if client == nil {
+			client, err = s.req.startClient(adapterControl(&adapter))
 			if err != nil {
-				uplink.setClient(nil)
+				pause()
+				return err
+			}
+		} else {
+			// Refresh only network-dependent state. The parsed transport and
+			// its reporter belong to the VPN session across gateway changes.
+			client.NotifyNetworkChanged()
+		}
+		if forwarding == nil {
+			forwarding, err = openWindowsForwarder(client)
+			if err != nil {
+				pause()
 				return err
 			}
 			ended = forwarding.Done()
@@ -261,7 +280,7 @@ func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingRep
 				continue
 			}
 			// Gateway IP changes can arrive with the same adapter index.
-			uplink.setClient(nil)
+			pause()
 			index = r.gatewayIndex()
 		case asleep := <-s.power:
 			if asleep == suspended {
@@ -289,12 +308,12 @@ func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingRep
 
 // openWindowsForwarder gives the shared desktop packet stack an Outline TAP
 // handle. OutlineService owns the capture routes for the whole session.
-func openWindowsForwarder(uplink *sessionUplink) (*vpn.Forwarder, error) {
+func openWindowsForwarder(client *Client) (*vpn.Forwarder, error) {
 	local, err := vpn.OpenWindowsTAP()
 	if err != nil {
 		return nil, platerrors.PlatformError{Code: platerrors.SetupSystemVPNFailed, Message: "open Outline TAP", Cause: platerrors.ToPlatformError(err)}
 	}
-	forwarding, err := vpn.OpenForwarder(local, local.Close, uplink)
+	forwarding, err := vpn.OpenForwarder(local, local.Close, client)
 	if err != nil {
 		local.Close()
 	}
