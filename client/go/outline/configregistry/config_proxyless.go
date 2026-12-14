@@ -40,32 +40,28 @@ func randomSplitLength() int {
 	return splitLength
 }
 
-func NewProxylessTransportPairSubParser(parseSD configyaml.ParseFunc[*Dialer[transport.StreamConn]]) func(ctx context.Context, input map[string]any) (*TransportPair, error) {
-	return func(ctx context.Context, input map[string]any) (*TransportPair, error) {
-		return parseProxylessTransportPair(ctx, input, parseSD)
-	}
+func NewProxylessTransportPairSubParser(directTCP *Dialer[transport.StreamConn], directUDP *PacketListener) func(context.Context, map[string]any) (*TransportPair, error) {
+	return newProxylessTransportPairSubParser(directTCP, directUDP, defaultOutlineDNS().wrapTransportPair)
 }
 
-func parseProxylessTransportPair(ctx context.Context, configMap map[string]any, _ configyaml.ParseFunc[*Dialer[transport.StreamConn]]) (*TransportPair, error) {
-	// TODO: use the streamDialers.Parse parser for the DNS config
-
-	var config BasicAccessConfig
-	if err := configyaml.MapToAny(configMap, &config); err != nil {
-		return nil, fmt.Errorf("invalid config format: %w", err)
+func newProxylessTransportPairSubParser(directTCP *Dialer[transport.StreamConn], directUDP *PacketListener, build buildTransportPair) func(context.Context, map[string]any) (*TransportPair, error) {
+	return func(_ context.Context, input map[string]any) (*TransportPair, error) {
+		var config BasicAccessConfig
+		if err := configyaml.MapToAny(input, &config); err != nil {
+			return nil, fmt.Errorf("invalid config format: %w", err)
+		}
+		sd, err := getDirectComponent(directTCP, "stream dialer")
+		if err != nil {
+			return nil, err
+		}
+		pl, err := getDirectComponent(directUDP, "packet listener")
+		if err != nil {
+			return nil, err
+		}
+		frag, err := tlsfrag.NewFixedLenStreamDialer(transport.FuncStreamDialer(sd.Dial), randomSplitLength())
+		if err != nil {
+			return nil, fmt.Errorf("failed to create StreamDialer: %w", err)
+		}
+		return build(&Dialer[transport.StreamConn]{sd.ConnectionProviderInfo, frag.DialStream}, pl)
 	}
-
-	splitLength := randomSplitLength()
-
-	fragSD, err := tlsfrag.NewFixedLenStreamDialer(&transport.TCPDialer{}, splitLength)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create StreamDialer: %w", err)
-	}
-
-	pl := &PacketListener{ConnectionProviderInfo{ConnTypeDirect, ""}, &transport.UDPListener{}}
-	sd := &Dialer[transport.StreamConn]{
-		ConnectionProviderInfo: ConnectionProviderInfo{ConnType: ConnTypeDirect},
-		Dial:                   fragSD.DialStream,
-	}
-
-	return wrapTransportPairWithOutlineDNS(sd, pl)
 }

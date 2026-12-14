@@ -38,45 +38,31 @@ vars:
 
 tasks:
   electron:
-    desc: "Build the tun2socks binary and library for Electron platforms"
+    desc: "Build the Go backend library for Electron platforms"
     internal: true
     requires: {vars: [TARGET_OS, TARGET_ARCH, ZIG_TARGET]}
     vars:
-      # TODO(fortuna): remove this, it's not really needed since we don't release it separately anymore.
-      TUN2SOCKS_VERSION: "v1.16.11"
-      OUTPUT: '{{.OUT_DIR}}/{{.TARGET_OS}}-{{.TARGET_ARCH}}/tun2socks{{if eq .TARGET_OS "windows"}}.exe{{end}}'
       # Linux=libbackend.so; Windows=backend.dll
       OUTPUT_LIB: '{{.OUT_DIR}}/{{.TARGET_OS}}-{{.TARGET_ARCH}}/{{if eq .TARGET_OS "linux"}}libbackend.so{{else}}backend.dll{{end}}'
     cmds:
-      - rm -rf "{{dir .OUTPUT}}" && mkdir -p "{{dir .OUTPUT}}"
+      - rm -rf "{{dir .OUTPUT_LIB}}" && mkdir -p "{{dir .OUTPUT_LIB}}"
       # C cross-compile (zig) targets:
       #   Linux (x64)   = x86_64-linux-gnu.2.27 (`x86_64-linux` defaults to `x86_64-linux-musl`, prefer `gnu` over `musl`)
       #   Windows (x86) = x86-windows-gnu
       # Cross-compilation must always be enabled regardless of the native OS because:
       #   Windows: requires 32-bit
       #   Linux: requires older glibc for wider compatibility
-      # Linker flags: https://pkg.go.dev/cmd/link
-      #   -X Set the value of the string variable.
-      # We intentionally do NOT pass `-s -w`: `-s` strips the symbol table and
-      # `-w` strips DWARF. Keeping both leaves the debug info that sentry-cli
-      # needs to symbolicate native crashes in the desktop tun2socks binary and
-      # backend library; these files are uploaded to Sentry by the
-      # client/src/cordova/upload_debug_symbols action. The desktop package ships
-      # the unstripped binaries (the size delta is negligible next to Electron).
+      # Keep DWARF for the desktop Sentry debug-symbol upload.
       - |
         GOOS={{.TARGET_OS}} GOARCH={{.TARGET_ARCH}} CGO_ENABLED=1 \
         CC='zig cc -target {{.ZIG_TARGET}}' \
-        go build -trimpath -ldflags="-X=main.version={{.TUN2SOCKS_VERSION}}" -o '{{.OUTPUT}}' '{{.TASKFILE_DIR}}/outline/electron'
-      - |
-        GOOS={{.TARGET_OS}} GOARCH={{.TARGET_ARCH}} CGO_ENABLED=1 \
-        CC='zig cc -target {{.ZIG_TARGET}}' \
-        go build -trimpath -buildmode=c-shared -ldflags="-X=main.version={{.TUN2SOCKS_VERSION}}" -o '{{.OUTPUT_LIB}}' '{{.TASKFILE_DIR}}/outline/electron'
+        go build -trimpath -buildmode=c-shared -o '{{.OUTPUT_LIB}}' '{{.TASKFILE_DIR}}/outline/electron'
 
   windows:
     deps: [windows:386]
 
   windows:*:
-    desc: "Build the tun2socks binary and library for Windows"
+    desc: "Build the Go backend library for Windows"
     vars:
       TARGET_ARCH: '{{index .MATCH 0 | default "386"}}'
       CC_ARCH: '{{get (dict "amd64" "x86_64" "arm64" "aarch64" "386" "x86" ) .TARGET_ARCH | default .TARGET_ARCH}}'
@@ -88,7 +74,7 @@ tasks:
      deps: [linux:amd64]
 
   linux:*:
-    desc: "Build the tun2socks binary and library for Linux"
+    desc: "Build the Go backend library for Linux"
     vars:
       TARGET_ARCH: '{{index .MATCH 0 | default "amd64"}}'
       CC_ARCH: '{{get (dict "amd64" "x86_64" "arm64" "aarch64" "386" "x86" ) .TARGET_ARCH | default .TARGET_ARCH}}'

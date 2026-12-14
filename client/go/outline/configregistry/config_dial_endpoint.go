@@ -19,8 +19,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"runtime"
 	"strconv"
+	"sync/atomic"
 	"testing"
 
 	"localhost/client/go/configyaml"
@@ -33,12 +35,16 @@ type DialEndpointConfig struct {
 }
 
 func NewDialEndpointSubParser[ConnType any](parse configyaml.ParseFunc[*Dialer[ConnType]]) func(ctx context.Context, input map[string]any) (*Endpoint[ConnType], error) {
+	return dialEndpointSubParser(parse, nil)
+}
+
+func dialEndpointSubParser[ConnType any](parse configyaml.ParseFunc[*Dialer[ConnType]], endpoints directEndpoints) func(context.Context, map[string]any) (*Endpoint[ConnType], error) {
 	return func(ctx context.Context, input map[string]any) (*Endpoint[ConnType], error) {
-		return parseDirectDialerEndpoint(ctx, input, parse)
+		return parseDirectDialerEndpoint(ctx, input, parse, endpoints)
 	}
 }
 
-func parseDirectDialerEndpoint[ConnType any](ctx context.Context, config any, newDialer configyaml.ParseFunc[*Dialer[ConnType]]) (*Endpoint[ConnType], error) {
+func parseDirectDialerEndpoint[ConnType any](ctx context.Context, config any, newDialer configyaml.ParseFunc[*Dialer[ConnType]], endpoints directEndpoints) (*Endpoint[ConnType], error) {
 	if config == nil {
 		return nil, errors.New("endpoint config cannot be nil")
 	}
@@ -53,22 +59,14 @@ func parseDirectDialerEndpoint[ConnType any](ctx context.Context, config any, ne
 		return nil, fmt.Errorf("failed to create sub-dialer: %w", err)
 	}
 
-	// We need to resolve to the proxy server address before attempting a connection.
-	// This is because we cannot protect the system DNS resolution connection
-	// with our FW_MARK (Linux) or by binding to an interface (Windows). Therefore, as a workaround on Linux and Windows, we resolve the address first.
-	ipPortStr := dialParams.Address
-	if dialer.ConnType == ConnTypeDirect && (runtime.GOOS == "linux" || runtime.GOOS == "windows") && !testing.Testing() {
-		ipPort, err := net.ResolveTCPAddr("tcp", ipPortStr)
-		// We ignore the resolved name in case of failures and use the original hostname instead
-		// so that parsing doesn't fail and to allow for recovery if the server becomes resolvable again.
-		if err == nil {
-			ipPortStr = ipPort.String()
-		}
+	address := func() string { return dialParams.Address }
+	if dialer.ConnType == ConnTypeDirect {
+		address = endpoints.prepare(dialParams.Address)
 	}
 
 	endpoint := &Endpoint[ConnType]{
 		Connect: func(ctx context.Context) (ConnType, error) {
-			return dialer.Dial(ctx, ipPortStr)
+			return dialer.Dial(ctx, address())
 		},
 		ConnectionProviderInfo: dialer.ConnectionProviderInfo,
 	}
@@ -76,6 +74,48 @@ func parseDirectDialerEndpoint[ConnType any](ctx context.Context, config any, ne
 		endpoint.ConnectionProviderInfo.FirstHop = dialParams.Address
 	}
 	return endpoint, nil
+}
+
+// directEndpoints retains the configured first-hop names for a single parser.
+// The routing owner serializes parsing and refresh. Dials can read the
+// prepared addresses concurrently. A nil cache prepares each endpoint once.
+type directEndpoints map[string]*atomic.Pointer[string]
+
+func resolveEndpoint(address string) string {
+	if ip, err := net.ResolveTCPAddr("tcp", address); err == nil {
+		return ip.String()
+	}
+	// Let the dialer retry a name that was temporarily unresolvable.
+	return address
+}
+
+func (e directEndpoints) prepare(address string) func() string {
+	if _, err := netip.ParseAddrPort(address); err == nil {
+		return func() string { return address }
+	}
+	if e == nil {
+		// Prepare fixed desktop endpoints before VPN routing can capture DNS.
+		if (runtime.GOOS == "linux" || runtime.GOOS == "windows") && !testing.Testing() {
+			address = resolveEndpoint(address)
+		}
+		return func() string { return address }
+	}
+	value := e[address]
+	if value == nil {
+		value = new(atomic.Pointer[string])
+		// A desktop session prepares these names when it activates its network.
+		value.Store(&address)
+		e[address] = value
+	}
+	return func() string { return *value.Load() }
+}
+
+// refresh resolves the direct endpoints on the new network before forwarding resumes.
+func (e directEndpoints) refresh(resolve func(string) string) {
+	for address, value := range e {
+		resolved := resolve(address)
+		value.Store(&resolved)
+	}
 }
 
 func parseEndpointConfig(node configyaml.ConfigNode) (*DialEndpointConfig, error) {

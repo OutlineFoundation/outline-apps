@@ -3,7 +3,7 @@ module localhost
 go 1.26.0
 
 require (
-	github.com/OutlineFoundation/go-tun2socks v1.17.0
+	github.com/Microsoft/go-winio v0.6.2
 	github.com/Wifx/gonetworkmanager/v2 v2.1.0
 	github.com/goccy/go-yaml v1.18.0
 	github.com/songgao/water v0.0.0-20200317203138-2b4b6d7c09d8
@@ -19,7 +19,7 @@ require (
 	dario.cat/mergo v1.0.0 // indirect
 	github.com/Ladicle/tabwriter v1.0.0 // indirect
 	github.com/Masterminds/semver/v3 v3.4.0 // indirect
-	github.com/Microsoft/go-winio v0.6.2 // indirect
+	github.com/OutlineFoundation/go-tun2socks v1.17.0 // indirect
 	github.com/ProtonMail/go-crypto v1.1.6 // indirect
 	github.com/alecthomas/chroma/v2 v2.19.0 // indirect
 	github.com/bmatcuk/doublestar/v4 v4.0.2 // indirect

@@ -18,8 +18,8 @@ import (
 	"context"
 	"fmt"
 
-	"localhost/client/go/configyaml"
 	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/configyaml"
 )
 
 // TCPUDPConfig is the format for the TCPUDP config. It specifies separate TCP and UDP configs
@@ -32,26 +32,30 @@ type TCPUDPConfig struct {
 func NewTCPUDPTransportPairSubParser(
 	parseSD configyaml.ParseFunc[*Dialer[transport.StreamConn]],
 	parsePL configyaml.ParseFunc[*PacketListener]) func(ctx context.Context, input map[string]any) (*TransportPair, error) {
-	return func(ctx context.Context, input map[string]any) (*TransportPair, error) {
-		return parseTCPUDPTransportPair(ctx, input, parseSD, parsePL)
-	}
+	return newTCPUDPTransportPairSubParser(parseSD, parsePL, defaultOutlineDNS().wrapTransportPair)
 }
 
-func parseTCPUDPTransportPair(ctx context.Context, configMap map[string]any, parseSD configyaml.ParseFunc[*Dialer[transport.StreamConn]], parsePL configyaml.ParseFunc[*PacketListener]) (*TransportPair, error) {
-	var config TCPUDPConfig
-	if err := configyaml.MapToAny(configMap, &config); err != nil {
-		return nil, fmt.Errorf("invalid config format: %w", err)
-	}
+func newTCPUDPTransportPairSubParser(
+	parseSD configyaml.ParseFunc[*Dialer[transport.StreamConn]],
+	parsePL configyaml.ParseFunc[*PacketListener],
+	build buildTransportPair,
+) func(ctx context.Context, input map[string]any) (*TransportPair, error) {
+	return func(ctx context.Context, input map[string]any) (*TransportPair, error) {
+		var config TCPUDPConfig
+		if err := configyaml.MapToAny(input, &config); err != nil {
+			return nil, fmt.Errorf("invalid config format: %w", err)
+		}
 
-	sd, err := parseSD(ctx, config.TCP)
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse StreamDialer: %w", err)
-	}
+		sd, err := parseSD(ctx, config.TCP)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse StreamDialer: %w", err)
+		}
 
-	pl, err := parsePL(ctx, config.UDP)
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse PacketListener: %w", err)
-	}
+		pl, err := parsePL(ctx, config.UDP)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse PacketListener: %w", err)
+		}
 
-	return wrapTransportPairWithOutlineDNS(sd, pl)
+		return build(sd, pl)
+	}
 }

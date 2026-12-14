@@ -12,18 +12,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//go:build !linux
+//go:build !linux && !windows
 
 package outline
 
 import (
 	"errors"
+
+	"localhost/client/go/outline/callback"
 )
 
 type vpnAPI struct{}
 
-func getSingletonVPNAPI() *vpnAPI {
-	return nil
+func newVPNAPI(*callback.Manager) *vpnAPI {
+	return &vpnAPI{}
 }
 
 func (api *vpnAPI) Establish(configStr string) (err error) {
@@ -34,4 +36,4 @@ func (api *vpnAPI) Close() error {
 	return errors.ErrUnsupported
 }
 
-func setVPNStateChangeListener(_ string) error { return errors.ErrUnsupported }
+func (*vpnAPI) setStateChangeListener(_ string) error { return errors.ErrUnsupported }

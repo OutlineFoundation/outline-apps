@@ -18,61 +18,39 @@ import {
   TunnelStatus,
 } from '../web/app/outline_server_repository/vpn';
 
-// TODO: Separate this config into LinuxVpnConfig and WindowsVpnConfig. Some fields may share.
-interface VpnConfig {
-  id: string;
-  interfaceName: string;
-  connectionName: string;
-  ipAddress: string;
-  dnsLinkLocalAddress: string;
-  routingTableId: number;
-  routingPriority: number;
-  protectionMark: number;
-}
-
-interface EstablishVpnRequestJson {
-  vpn: VpnConfig;
-  client: string;
-}
-
-export async function establishVpn(tsRequest: StartRequestJson) {
-  const goRequest: EstablishVpnRequestJson = {
+/**
+ * Ask Go to establish the requested tunnel. During startup restore on Windows,
+ * the call can succeed while waiting for a gateway. The state callback reports
+ * when forwarding is active.
+ */
+export async function establishVpn(
+  tsRequest: StartRequestJson,
+  isAutoConnect: boolean
+) {
+  const isLinux = process.platform === 'linux';
+  const goRequest = {
     vpn: {
       id: tsRequest.id,
-
-      // TUN device name, use 'outline-tun1' to avoid conflict with old 'outline-tun0'
-      // left behind on machines that previously ran the AppImage build:
-      // https://github.com/OutlineFoundation/outline-apps/blob/client/linux/v1.14.0/client/electron/linux_proxy_controller/outline_proxy_controller.h#L203
-      interfaceName: 'outline-tun1',
-
-      // Network Manager connection name, Use "TUN Connection" instead of "VPN Connection"
-      // because Network Manager has a dedicated "VPN Connection" concept that we did not implement
-      connectionName: 'Outline TUN Connection',
-
-      // TUN IP, use '10.0.85.5' to avoid conflict with old '10.0.85.1'
-      // left behind on machines that previously ran the AppImage build:
-      // https://github.com/OutlineFoundation/outline-apps/blob/client/linux/v1.14.0/client/electron/linux_proxy_controller/outline_proxy_controller.h#L204
-      ipAddress: '10.0.85.5',
-
-      // A "fake" local DNS resolver. Outline will intercept the real resolver at this address.
-      // Must align with: client/go/outline/configregistry/outline_dns_intercept.go
+      // Linux avoids the interface and address left behind by old AppImage builds.
+      // Windows uses the TAP adapter provisioned by add_tap_device.bat.
+      interfaceName: isLinux ? 'outline-tun1' : 'outline-tap0',
+      ipAddress: isLinux ? '10.0.85.5' : '10.0.85.2',
       dnsLinkLocalAddress: '169.254.113.53',
-
-      // Outline magic numbers, 7113 and 0x711E visually resembles "T L I E" in "ouTLInE"
-      routingTableId: 7113,
-      routingPriority: 0x711e,
-      protectionMark: 0x711e,
+      ...(isLinux && {
+        // NetworkManager configures this as a TUN connection.
+        connectionName: 'Outline TUN Connection',
+        routingTableId: 7113,
+        routingPriority: 0x711e,
+        protectionMark: 0x711e,
+      }),
     },
-
-    // The actual client config
     client: tsRequest.client,
+    isAutoConnect,
   };
-
-  // The request looks like:
-  // {"vpn": {...}, "firstHop": "...", "client": "..."}
   await invokeGoMethod('EstablishVPN', JSON.stringify(goRequest));
 }
 
+/** Wait for Go to stop the active VPN and release its network resources. */
 export async function closeVpn(): Promise<void> {
   await invokeGoMethod('CloseVPN', '');
 }
@@ -80,13 +58,8 @@ export async function closeVpn(): Promise<void> {
 export type VpnStateChangeCallback = (status: TunnelStatus, id: string) => void;
 
 /**
- * Registers a callback function to be invoked when the VPN state changes.
- *
- * @param cb - The callback function to be invoked when the VPN state changes.
- *             The callback will receive the VPN connection ID as well as the new status.
- *
- * @remarks The caller should subscribe to this event **only once**.
- *          Use the `id` parameter in the callback to identify the firing VPN connection.
+ * Subscribe once at startup, before restoring a session. The callback receives
+ * the UI status and tunnel ID for each native transition across sessions.
  */
 export async function onVpnStateChanged(
   cb: VpnStateChangeCallback

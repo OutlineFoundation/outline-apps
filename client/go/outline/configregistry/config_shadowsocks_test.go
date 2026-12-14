@@ -22,9 +22,9 @@ import (
 	"net/url"
 	"testing"
 
-	"localhost/client/go/configyaml"
-	"golang.getoutline.org/sdk/transport"
 	"github.com/stretchr/testify/require"
+	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/configyaml"
 )
 
 func parseFromYAMLText(configText string) (*ShadowsocksConfig, error) {
@@ -160,7 +160,7 @@ func TestParseShadowsocksConfig_YAML(t *testing.T) {
 			"secret":   "SECRET/!@#",
 			"prefix":   "outline-123",
 		}
-		transport, err := parseShadowsocksTransport(context.Background(), config, streamEndpoints.Parse, packetEndpoints.Parse)
+		transport, err := parseShadowsocksTransport(context.Background(), config, streamEndpoints.Parse, packetEndpoints.Parse, defaultOutlineDNS().wrapTransportPair)
 		require.NoError(t, err)
 		require.NotNil(t, transport)
 	})
@@ -172,7 +172,7 @@ func TestParseShadowsocksConfig_YAML(t *testing.T) {
 			"secret":   "SECRET/!@#",
 			"prefix":   "outline-123",
 		}
-		_, err := parseShadowsocksTransport(context.Background(), config, streamEndpoints.Parse, packetEndpoints.Parse)
+		_, err := parseShadowsocksTransport(context.Background(), config, streamEndpoints.Parse, packetEndpoints.Parse, defaultOutlineDNS().wrapTransportPair)
 		require.Error(t, err)
 	})
 
@@ -184,7 +184,7 @@ func TestParseShadowsocksConfig_YAML(t *testing.T) {
 			"prefix":   "outline-123",
 			"extra":    "NOT SUPPORTED",
 		}
-		_, err := parseShadowsocksTransport(context.Background(), config, streamEndpoints.Parse, packetEndpoints.Parse)
+		_, err := parseShadowsocksTransport(context.Background(), config, streamEndpoints.Parse, packetEndpoints.Parse, defaultOutlineDNS().wrapTransportPair)
 		require.Error(t, err)
 	})
 

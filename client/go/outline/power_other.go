@@ -14,14 +14,7 @@
 
 //go:build !windows
 
-package main
+package outline
 
-import (
-	"errors"
-
-	"golang.getoutline.org/sdk/transport"
-)
-
-func newBaseDialersWithAdapter(nicIdx int) (transport.StreamDialer, transport.PacketDialer, transport.PacketListener, error) {
-	return nil, nil, nil, errors.ErrUnsupported
-}
+// SetSuspended ignores Windows power notifications on other platforms.
+func (*vpnAPI) SetSuspended(bool) {}

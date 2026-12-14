@@ -23,13 +23,13 @@ import (
 	"path"
 	"runtime"
 
+	"github.com/goccy/go-yaml"
+	"golang.getoutline.org/sdk/network/packetrelay"
+	"golang.getoutline.org/sdk/transport"
 	"localhost/client/go/configyaml"
 	"localhost/client/go/outline/configregistry"
 	"localhost/client/go/outline/platerrors"
 	"localhost/client/go/outline/reporting"
-	"golang.getoutline.org/sdk/network/packetrelay"
-	"golang.getoutline.org/sdk/transport"
-	"github.com/goccy/go-yaml"
 )
 
 // Client provides a transparent container for [transport.StreamDialer] and [transport.PacketListener]
@@ -63,6 +63,8 @@ func (c *Client) NotifyNetworkChanged() {
 	}
 }
 
+// StartSession signals a network change to the transport and starts the
+// configured reporter. Pair each successful start with EndSession.
 func (c *Client) StartSession() error {
 	slog.Debug("Starting session")
 	var sessionCtx context.Context
@@ -74,10 +76,20 @@ func (c *Client) StartSession() error {
 	return nil
 }
 
+// EndSession stops the reporter and releases flows owned by the desktop network.
 func (c *Client) EndSession() error {
 	slog.Debug("Ending session")
 	c.sessionCancel()
+	c.closeNetwork()
 	return nil
+}
+
+// closeNetwork retires desktop flows while the configured client and reporter
+// remain available for the next network.
+func (c *Client) closeNetwork() {
+	if c.pr.CloseNetwork != nil {
+		c.pr.CloseNetwork()
+	}
 }
 
 // ProviderClientConfig is the session config from the service provider.
@@ -111,13 +123,16 @@ func (c *ClientConfig) New(keyID string, providerClientConfigText string) *NewCl
 
 // new creates a new session client.
 func (c *ClientConfig) new(keyID string, providerClientConfigText string) (*Client, error) {
-	// Make a copy of the config so we can change it.
-	clientConfig := *c
-	if clientConfig.TransportParser == nil {
+	parser := c.TransportParser
+	if parser == nil {
 		tcpDialer := &transport.TCPDialer{Dialer: net.Dialer{KeepAlive: -1}}
-		udpDialer := &transport.UDPDialer{}
-		clientConfig.TransportParser = configregistry.NewDefaultTransportProvider(tcpDialer, udpDialer, &transport.UDPListener{})
+		parser = configregistry.NewDefaultTransportProvider(tcpDialer, &transport.UDPDialer{}, &transport.UDPListener{})
 	}
+	return c.newWithTransport(keyID, providerClientConfigText, parser.Parse)
+}
+
+func (c *ClientConfig) newWithTransport(keyID, providerClientConfigText string, parse configyaml.ParseFunc[*configregistry.TransportPair]) (*Client, error) {
+	clientConfig := *c
 	if clientConfig.DataDir == "" {
 		if runtime.GOOS != "android" && runtime.GOOS != "ios" {
 			userDir, err := os.UserConfigDir()
@@ -138,7 +153,7 @@ func (c *ClientConfig) new(keyID string, providerClientConfigText string) (*Clie
 		}
 	}
 
-	transportPair, err := clientConfig.TransportParser.Parse(context.Background(), providerClientConfig.Transport)
+	transportPair, err := parse(context.Background(), providerClientConfig.Transport)
 	if err != nil {
 		if errors.Is(err, errors.ErrUnsupported) {
 			return nil, &platerrors.PlatformError{

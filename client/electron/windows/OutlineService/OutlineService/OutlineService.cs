@@ -374,7 +374,6 @@ namespace OutlineService
             try
             {
                 GetSystemIpv4Gateway(proxyIp);
-
                 eventLog.WriteEntry($"connecting via gateway at {gatewayIp} on interface {gatewayInterfaceIndex}");
                 this.proxyIp = proxyIp;
 
@@ -390,6 +389,8 @@ namespace OutlineService
             }
             catch (Exception e) when (isAutoConnect)
             {
+                // Listen for the first gateway when restoring a connection offline.
+                this.proxyIp = proxyIp;
                 eventLog.WriteEntry($"could not reconnect during auto-connect: {e.Message}", EventLogEntryType.Warning);
             }
 
@@ -405,8 +406,18 @@ namespace OutlineService
 
             try
             {
-                AddIpv4TapRedirect();
-                eventLog.WriteEntry($"redirected IPv4 traffic");
+                if (gatewayInterfaceIndex < 0)
+                {
+                    // Offline restore has no forwarding client to bring TAP up.
+                    // Use the same loopback routes as an active session losing its uplink.
+                    StopRoutingIpv4();
+                    eventLog.WriteEntry($"blocked IPv4 traffic until a gateway is available");
+                }
+                else
+                {
+                    AddIpv4TapRedirect();
+                    eventLog.WriteEntry($"redirected IPv4 traffic");
+                }
             }
             catch (Exception e)
             {

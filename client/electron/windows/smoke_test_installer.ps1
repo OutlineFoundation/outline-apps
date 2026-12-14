@@ -51,7 +51,7 @@ if ($Architecture -eq 'arm64') {
     $goArch = '386'
 }
 $backendDir = "resources/app.asar.unpacked/output/client/windows-$goArch"
-foreach ($name in 'Outline.exe', 'OutlineService.exe', 'smartdnsblock.exe', "$backendDir/backend.dll", "$backendDir/tun2socks.exe") {
+foreach ($name in 'Outline.exe', 'OutlineService.exe', 'smartdnsblock.exe', "$backendDir/backend.dll") {
     $path = Join-Path $installDir $name
     $reader = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead($path))
     try {
@@ -79,3 +79,38 @@ Add-Type -Path @(
     "$PSScriptRoot/tests/GatewayRoutesTest.cs"
 )
 [GatewayRoutesTest]::Run()
+
+# Test the installed DLL in a matching process. A local test pipe supplies
+# gateway events. Only the documentation address used by the test is routed to TAP.
+$tap = Get-NetAdapter -Name 'outline-tap0'
+$env:OUTLINE_TEST_UPLINK = (Get-NetIPAddress -IPAddress '127.0.0.1' -AddressFamily IPv4).InterfaceIndex
+$env:OUTLINE_TEST_DLL_DIR = Join-Path $installDir $backendDir
+$env:OUTLINE_TEST_HARNESS = Join-Path $PSScriptRoot 'BackendSmoke.cs'
+$testShell = if ($Architecture -eq 'ia32') {
+    "$env:SystemRoot/SysWOW64/WindowsPowerShell/v1.0/powershell.exe"
+} else {
+    (Get-Process -Id $PID).Path
+}
+Stop-Service OutlineService
+try {
+    $env:OUTLINE_TEST_TAP = '1'
+    & (Join-Path $ArtifactDirectory 'tap-test.exe') '-test.run=^TestInstalledTAP$' '-test.v' '-test.timeout=60s'
+    if ($LASTEXITCODE -ne 0) { throw "TAP lifetime test failed ($LASTEXITCODE)" }
+
+    $peerInfo = [Diagnostics.ProcessStartInfo]::new((Join-Path $ArtifactDirectory 'test-peer.exe'))
+    $peerInfo.UseShellExecute = $false
+    $peerInfo.RedirectStandardOutput = $true
+    $peer = [Diagnostics.Process]::Start($peerInfo)
+    $env:OUTLINE_TEST_PEER_PORT = $peer.StandardOutput.ReadLine()
+    if (!$env:OUTLINE_TEST_PEER_PORT) { throw 'The loopback Shadowsocks peer failed to start.' }
+    $testRoute = New-NetRoute -DestinationPrefix 192.0.2.75/32 -InterfaceIndex $tap.ifIndex -NextHop 10.0.85.1 -PolicyStore ActiveStore -ErrorAction Stop
+    & $testShell -NoProfile -NonInteractive -Command 'try { Add-Type -Path $env:OUTLINE_TEST_HARNESS -ErrorAction Stop; [BackendSmoke]::Run($env:OUTLINE_TEST_DLL_DIR, [int]$env:OUTLINE_TEST_UPLINK) } catch { Write-Error $_; exit 1 }'
+    if ($LASTEXITCODE -ne 0) { throw "Backend smoke test failed ($LASTEXITCODE)" }
+} finally {
+    if ($peer) {
+        if (!$peer.HasExited) { $peer.Kill() }
+        $peer.Dispose()
+    }
+    if ($testRoute) { $testRoute | Remove-NetRoute -Confirm:$false }
+    Start-Service OutlineService
+}
