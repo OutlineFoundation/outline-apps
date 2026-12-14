@@ -161,9 +161,9 @@ describe('OutlineServerRepository', () => {
 
   it('add throws on invalid access keys', async () => {
     const repo = await newTestRepo(new EventQueue(), new InMemoryStorage());
-    await expectAsync(repo.add('ss://invalid')).toBeRejectedWithError(
-      InvalidServiceConfiguration
-    );
+    await expectAsync(
+      repo.add('ss://cause-invalid-key-error')
+    ).toBeRejectedWithError(InvalidServiceConfiguration);
     await expectAsync(repo.add('')).toBeRejectedWithError(
       InvalidServiceConfiguration
     );
@@ -313,7 +313,7 @@ describe('OutlineServerRepository', () => {
       InvalidServiceConfiguration
     );
     await expectAsync(
-      config.parseAccessKey('ss://invalid')
+      config.parseAccessKey('ss://cause-invalid-key-error')
     ).toBeRejectedWithError(InvalidServiceConfiguration);
     // IPv6 host.
     expect(
