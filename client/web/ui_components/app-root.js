@@ -615,7 +615,7 @@ export class AppRoot extends mixinBehaviors(
 
   ready() {
     super.ready();
-    this.setLanguage(this.language);
+    void this.setLanguage(this.language);
 
     // Workaround for paper-behaviors' craptastic keyboard focus detection:
     // https://github.com/PolymerElements/paper-behaviors/issues/80
@@ -666,15 +666,97 @@ export class AppRoot extends mixinBehaviors(
     }
   }
 
-  setLanguage(languageCode) {
-    const url = `${this.rootPath}messages/${languageCode}.json`;
-    this.loadResources(url, languageCode);
+  /**
+   * Fetches a translation file and returns a Promise which resolves with its messages or rejects
+   * when there was an error loading it.
+   *
+   * AppLocalizeBehavior.loadResources is not used here: it caches each file's parsed response
+   * and, when not merging, stores that cached object directly as the language's resources.
+   * Merging another language into it would then corrupt the cached file for subsequent loads.
+   *
+   * @param {string} languageCode The language code of the translation file to fetch, eg 'en'
+   * @return {!Promise<!Object<string, string>>}
+   */
+  _fetchMessages(languageCode) {
+    return new Promise((resolve, reject) => {
+      const request = new globalThis.XMLHttpRequest();
+      request.open('GET', `${this.rootPath}messages/${languageCode}.json`);
+      request.responseType = 'json';
+      request.onload = () => {
+        if (request.response && typeof request.response === 'object') {
+          resolve(request.response);
+        } else {
+          reject(
+            new Error(`Failed to load resources for language ${languageCode}`)
+          );
+        }
+      };
+      request.onerror = () =>
+        reject(
+          new Error(`Failed to load resources for language ${languageCode}`)
+        );
+      request.send();
+    });
+  }
 
+  /**
+   * Loads the translations for a language and switches the UI to it.
+   *
+   * The requested language is merged on top of English, so that strings which have not been
+   * translated yet are displayed in English instead of as raw message keys. Fires
+   * `app-localize-resources-loaded` once the translations are in place, like
+   * AppLocalizeBehavior.loadResources does, or `app-localize-resources-error` on failure.
+   *
+   * Only the most recent call takes effect: if another language is requested while this one is
+   * still loading, this call is dropped without changing the UI or firing an event.
+   *
+   * @param {string} languageCode The language code to switch to, eg 'en'
+   */
+  async setLanguage(languageCode) {
+    const requestId = (this._languageRequestId ?? 0) + 1;
+    this._languageRequestId = requestId;
+
+    let english, translated;
+    try {
+      [english, translated] = await Promise.all([
+        this._fetchMessages('en'),
+        languageCode === 'en'
+          ? Promise.resolve({})
+          : this._fetchMessages(languageCode),
+      ]);
+    } catch (e) {
+      if (requestId !== this._languageRequestId) {
+        return;
+      }
+      console.error(e);
+      this.fire(
+        'app-localize-resources-error',
+        {},
+        {bubbles: this.bubbleEvent}
+      );
+      return;
+    }
+    if (requestId !== this._languageRequestId) {
+      return;
+    }
+
+    // The direction is applied with the language, not before the messages load, so the text and
+    // its direction always belong to the same language.
     const direction = this.LANGUAGES_AVAILABLE[languageCode].dir;
     globalThis.document.documentElement.setAttribute('dir', direction);
     this.$.drawer.align = direction === 'ltr' ? 'left' : 'right';
 
-    this.language = languageCode;
+    // Set both at once so the UI never renders with a language that has no resources yet.
+    // `language` is a computed property, which Polymer treats as read-only, so setProperties
+    // must be told to set read-only properties too.
+    this.setProperties(
+      {
+        resources: {[languageCode]: {...english, ...translated}},
+        language: languageCode,
+      },
+      /* setReadOnly= */ true
+    );
+    this.fire('app-localize-resources-loaded', {}, {bubbles: this.bubbleEvent});
   }
 
   openDrawer() {
