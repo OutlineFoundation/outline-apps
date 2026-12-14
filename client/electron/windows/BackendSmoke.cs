@@ -225,13 +225,14 @@ public static class BackendSmoke {
     public static void Run(string backendDir, int index) {
         if (!SetDllDirectory(backendDir)) throw new System.ComponentModel.Win32Exception();
         int port = Int32.Parse(Environment.GetEnvironmentVariable("OUTLINE_TEST_PEER_PORT"));
-        string request = "{\"vpn\":{\"id\":\"test\"},\"client\":\"transport: {endpoint: '127.0.0.1:" + port + "', cipher: chacha20-ietf-poly1305, secret: test}\\nreporter: {$type: http, request: {url: 'http://192.0.2.75/session-report'}}\"";
+        const string tapConfig = "\"interfaceName\":\"outline-tap0\",\"ipAddress\":\"10.0.85.2\",\"dnsLinkLocalAddress\":\"169.254.113.53\"";
+        string client = "\"client\":\"transport: {endpoint: '127.0.0.1:" + port + "', cipher: chacha20-ietf-poly1305, secret: test}\\nreporter: {$type: http, request: {url: 'http://192.0.2.75/session-report'}}\"";
         int token = RegisterCallback(listener);
         try {
             Call("SetVPNStateChangeListener", token.ToString());
             using (var pipe = ServicePipe()) {
                 var server = Serve(pipe, index, true);
-                Call("EstablishVPN", request + ",\"isAutoConnect\":true}");
+                Call("EstablishVPN", "{\"vpn\":{\"id\":\"test\"," + tapConfig + "}," + client + ",\"isAutoConnect\":true}");
                 ExpectState("Connecting");
                 ExpectState("Connected");
                 server.GetAwaiter().GetResult();
@@ -270,7 +271,8 @@ public static class BackendSmoke {
             }
             using (var pipe = ServicePipe()) {
                 var configured = Serve(pipe, index, false);
-                Call("EstablishVPN", request + "}");
+                // Also exercise the older request shape, which supplied only the VPN ID.
+                Call("EstablishVPN", "{\"vpn\":{\"id\":\"test\"}," + client + "}");
                 ExpectState("Connecting");
                 ExpectState("Connected");
                 configured.GetAwaiter().GetResult();

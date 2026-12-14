@@ -41,6 +41,10 @@ func randomSplitLength() int {
 }
 
 func NewProxylessTransportPairSubParser(directTCP *Dialer[transport.StreamConn], directUDP *PacketListener) func(context.Context, map[string]any) (*TransportPair, error) {
+	return newProxylessTransportPairSubParser(directTCP, directUDP, defaultOutlineDNS().wrapTransportPair)
+}
+
+func newProxylessTransportPairSubParser(directTCP *Dialer[transport.StreamConn], directUDP *PacketListener, build buildTransportPair) func(context.Context, map[string]any) (*TransportPair, error) {
 	return func(_ context.Context, input map[string]any) (*TransportPair, error) {
 		var config BasicAccessConfig
 		if err := configyaml.MapToAny(input, &config); err != nil {
@@ -58,6 +62,6 @@ func NewProxylessTransportPairSubParser(directTCP *Dialer[transport.StreamConn],
 		if err != nil {
 			return nil, fmt.Errorf("failed to create StreamDialer: %w", err)
 		}
-		return wrapTransportPairWithOutlineDNS(&Dialer[transport.StreamConn]{sd.ConnectionProviderInfo, frag.DialStream}, pl)
+		return build(&Dialer[transport.StreamConn]{sd.ConnectionProviderInfo, frag.DialStream}, pl)
 	}
 }

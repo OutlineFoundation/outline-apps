@@ -27,35 +27,23 @@ export async function establishVpn(
   tsRequest: StartRequestJson,
   isAutoConnect: boolean
 ) {
-  const linuxOptions =
-    process.platform === 'linux'
-      ? {
-          // TUN device name, use 'outline-tun1' to avoid conflict with old 'outline-tun0'
-          // left behind on machines that previously ran the AppImage build:
-          // https://github.com/OutlineFoundation/outline-apps/blob/client/linux/v1.14.0/client/electron/linux_proxy_controller/outline_proxy_controller.h#L203
-          interfaceName: 'outline-tun1',
-
-          // Network Manager connection name, Use "TUN Connection" instead of "VPN Connection"
-          // because Network Manager has a dedicated "VPN Connection" concept that we did not implement
-          connectionName: 'Outline TUN Connection',
-
-          // TUN IP, use '10.0.85.5' to avoid conflict with old '10.0.85.1'
-          // left behind on machines that previously ran the AppImage build:
-          // https://github.com/OutlineFoundation/outline-apps/blob/client/linux/v1.14.0/client/electron/linux_proxy_controller/outline_proxy_controller.h#L204
-          ipAddress: '10.0.85.5',
-
-          // A "fake" local DNS resolver. Outline will intercept the real resolver at this address.
-          // Must align with: client/go/outline/configregistry/outline_dns_intercept.go
-          dnsLinkLocalAddress: '169.254.113.53',
-
-          // Outline magic numbers, 7113 and 0x711E visually resembles "T L I E" in "ouTLInE"
-          routingTableId: 7113,
-          routingPriority: 0x711e,
-          protectionMark: 0x711e,
-        }
-      : {};
+  const isLinux = process.platform === 'linux';
   const goRequest = {
-    vpn: {id: tsRequest.id, ...linuxOptions},
+    vpn: {
+      id: tsRequest.id,
+      // Linux avoids the interface and address left behind by old AppImage builds.
+      // Windows uses the TAP adapter provisioned by add_tap_device.bat.
+      interfaceName: isLinux ? 'outline-tun1' : 'outline-tap0',
+      ipAddress: isLinux ? '10.0.85.5' : '10.0.85.2',
+      dnsLinkLocalAddress: '169.254.113.53',
+      ...(isLinux && {
+        // NetworkManager configures this as a TUN connection.
+        connectionName: 'Outline TUN Connection',
+        routingTableId: 7113,
+        routingPriority: 0x711e,
+        protectionMark: 0x711e,
+      }),
+    },
     client: tsRequest.client,
     isAutoConnect,
   };

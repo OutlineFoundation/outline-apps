@@ -30,6 +30,42 @@ import (
 	"localhost/client/go/configyaml"
 )
 
+func TestDesktopDNSUsesConfiguredAddress(t *testing.T) {
+	dns := netip.MustParseAddrPort("169.254.42.53:53")
+	var dialed string
+	stop := errors.New("test dial")
+	tcp := transport.FuncStreamDialer(func(_ context.Context, address string) (transport.StreamConn, error) {
+		dialed = address
+		return nil, stop
+	})
+	for _, kind := range []string{"tcpudp", "basic-access"} {
+		t.Run(kind, func(t *testing.T) {
+			pl := &recordingPacketListener{}
+			parse := NewDesktopTransportParser(dns.Addr(), tcp, nil, pl)
+			node, err := configyaml.ParseConfigYAML("$type: " + kind)
+			require.NoError(t, err)
+			pair, err := parse(t.Context(), node)
+			require.NoError(t, err)
+			defer pair.PacketRelay.CloseNetwork()
+			_, err = pair.DialStream(t.Context(), dns.String())
+			require.ErrorIs(t, err, stop)
+			require.Contains(t, outlineDNSResolvers, netip.MustParseAddrPort(dialed))
+			_, err = pair.DialStream(t.Context(), defaultOutlineDNS().local.String())
+			require.ErrorIs(t, err, stop)
+			require.Equal(t, defaultOutlineDNS().local.String(), dialed)
+
+			// Before UDP health is established, intercepted DNS gets a local
+			// truncated reply. Other traffic opens the injected UDP listener.
+			sender, _, err := pair.PacketRelay.NewAssociation()
+			require.NoError(t, err)
+			defer sender.Close()
+			require.NoError(t, sender.SendPacket(make([]byte, 12), dns))
+			require.Zero(t, pl.calls)
+			require.ErrorContains(t, sender.SendPacket(make([]byte, 12), defaultOutlineDNS().local), "recording listener")
+		})
+	}
+}
+
 func TestDesktopNetworkChange(t *testing.T) {
 	var calls atomic.Int32
 	started := make(chan struct{})
@@ -42,7 +78,7 @@ func TestDesktopNetworkChange(t *testing.T) {
 		}
 		return nil, nextDial
 	})
-	parse := NewDesktopTransportParser(tcp, nil, &recordingPacketListener{})
+	parse := NewDesktopTransportParser(defaultOutlineDNS().local.Addr(), tcp, nil, &recordingPacketListener{})
 	cfg, err := configyaml.ParseConfigYAML(`$type: tcpudp`)
 	require.NoError(t, err)
 	pair, err := parse(t.Context(), cfg)
@@ -149,7 +185,7 @@ func TestLateUDPProbeKeepsCurrentDNSPolicy(t *testing.T) {
 		defer sender.Close()
 		// The local truncation relay accepts this DNS query. Forwarding it
 		// would call the blocked listener a third time and fail.
-		require.NoError(t, sender.SendPacket(make([]byte, 12), linkLocalDNS))
+		require.NoError(t, sender.SendPacket(make([]byte, 12), defaultOutlineDNS().local))
 		require.Equal(t, int32(2), pl.calls.Load())
 	})
 }

@@ -20,8 +20,8 @@ import (
 	"log/slog"
 	"net"
 
-	perrs "localhost/client/go/outline/platerrors"
 	gonm "github.com/Wifx/gonetworkmanager/v2"
+	perrs "localhost/client/go/outline/platerrors"
 )
 
 // linuxVPNConn implements a platformVPNConn on the Linux platform.
@@ -41,8 +41,8 @@ func newPlatformVPNConn(conf *Config) (_ platformVPNConn, err error) {
 		nmOpts: &nmConnectionOptions{
 			Name:            conf.ConnectionName,
 			TUNName:         conf.InterfaceName,
-			TUNAddr4:        net.ParseIP(conf.IPAddress).To4(),
-			DNSServers4:     make([]net.IP, 0, 2),
+			TUNAddr4:        net.IP(conf.IPAddress.AsSlice()).To4(),
+			DNSServers4:     []net.IP{net.IP(conf.DNSLinkLocalAddr.AsSlice()).To4()},
 			FWMark:          conf.ProtectionMark,
 			RoutingTable:    conf.RoutingTableId,
 			RoutingPriority: conf.RoutingPriority,
@@ -58,8 +58,6 @@ func newPlatformVPNConn(conf *Config) (_ platformVPNConn, err error) {
 	if c.nmOpts.TUNAddr4 == nil {
 		return nil, errInvalidConfig("must provide a valid TUN interface IP(v4)")
 	}
-	dnsIP := net.ParseIP(conf.DNSLinkLocalAddr).To4()
-	c.nmOpts.DNSServers4 = append(c.nmOpts.DNSServers4, dnsIP)
 
 	if c.nm, err = gonm.NewNetworkManager(); err != nil {
 		return nil, errSetupVPN("failed to connect NetworkManager DBus", err)

@@ -38,24 +38,30 @@ var outlineDNSResolvers = []netip.AddrPort{
 	netip.MustParseAddrPort("208.67.220.220:53"), // OpenDNS
 }
 
-// A hard-coded link-local address for DNS interception.
-//
-// TODO: make this configurable via a new VpnConfig
-var linkLocalDNS = netip.MustParseAddrPort("169.254.113.53:53")
+// Mobile clients use this link-local resolver. Desktop clients supply their tunnel's DNS address.
+func defaultOutlineDNS() outlineDNS {
+	return outlineDNS{netip.MustParseAddrPort("169.254.113.53:53")}
+}
 
-// wrapTransportPairWithOutlineDNS intercepts DNS over TCP and UDP at a link-local address and forwards them to the remote resolver.
+type buildTransportPair func(*Dialer[transport.StreamConn], *PacketListener) (*TransportPair, error)
+
+type outlineDNS struct {
+	local netip.AddrPort
+}
+
+// wrapTransportPair intercepts DNS over TCP and UDP at a link-local address and forwards them to the remote resolver.
 //
 // It also checks for UDP connectivity.
 //   - If UDP is available, it forwards DNS queries to the specified resolverAddr.
 //   - If UDP is blocked, it sends back a truncated DNS response.
 //     This forces the OS to retry the DNS query over TCP.
-func wrapTransportPairWithOutlineDNS(sd *Dialer[transport.StreamConn], pl *PacketListener) (*TransportPair, error) {
+func (dns outlineDNS) wrapTransportPair(sd *Dialer[transport.StreamConn], pl *PacketListener) (*TransportPair, error) {
 	// Randomly selects a DNS resolver for the VPN session
 	remoteDNS := outlineDNSResolvers[rand.IntN(len(outlineDNSResolvers))]
 
-	// Intercept DNS for StreamDialer: remap TCP connections to linkLocalDNS → remoteDNS.
+	// Intercept DNS for StreamDialer: remap TCP connections to dns.local → remoteDNS.
 	sdForward := func(ctx context.Context, addr string) (transport.StreamConn, error) {
-		if dst, err := netip.ParseAddrPort(addr); err == nil && dst.Addr().Unmap() == linkLocalDNS.Addr() && dst.Port() == linkLocalDNS.Port() {
+		if dst, err := netip.ParseAddrPort(addr); err == nil && dst.Addr().Unmap() == dns.local.Addr() && dst.Port() == dns.local.Port() {
 			addr = remoteDNS.String()
 		}
 		return sd.Dial(ctx, addr)
@@ -71,14 +77,14 @@ func wrapTransportPairWithOutlineDNS(sd *Dialer[transport.StreamConn], pl *Packe
 	if err != nil {
 		return nil, fmt.Errorf("failed to create DNS PacketRelay: %w", err)
 	}
-	relayForward := dnsintercept.NewInterceptDNSPacketRelay(dnsListener, baseListener, linkLocalDNS, remoteDNS)
+	relayForward := dnsintercept.NewInterceptDNSPacketRelay(dnsListener, baseListener, dns.local, remoteDNS)
 	// Truncate relay: intercept DNS at link-local address, return truncated response (forces TCP retry).
 	// Non-DNS traffic passes through to baseListener.
 	dnsTruncRelay, err := dnstruncate.NewPacketRelay()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create DNS truncate relay: %w", err)
 	}
-	relayTrunc := dnsintercept.NewInterceptDNSPacketRelay(dnsTruncRelay, baseListener, linkLocalDNS, remoteDNS)
+	relayTrunc := dnsintercept.NewInterceptDNSPacketRelay(dnsTruncRelay, baseListener, dns.local, remoteDNS)
 	// Delegate relay starts with truncate (UDP unverified), switches to forward when UDP is healthy.
 	relayMain, err := packetrelay.NewDelegatePacketRelay(relayTrunc)
 	if err != nil {

@@ -41,10 +41,10 @@ func newTypeParser[T any](fallbackHandler func(context.Context, configyaml.Confi
 // app's own sockets would otherwise go through the VPN, they must be protected from it.
 // If any of them is nil, configs that need that direct component fail with [errors.ErrUnsupported].
 func NewDefaultTransportProvider(directSD transport.StreamDialer, directPD transport.PacketDialer, directPL transport.PacketListener) *configyaml.TypeParser[*TransportPair] {
-	return newTransportProvider(directSD, directPD, directPL, nil)
+	return newTransportProvider(directSD, directPD, directPL, nil, defaultOutlineDNS().wrapTransportPair)
 }
 
-func newTransportProvider(directSD transport.StreamDialer, directPD transport.PacketDialer, directPL transport.PacketListener, endpoints directEndpoints) *configyaml.TypeParser[*TransportPair] {
+func newTransportProvider(directSD transport.StreamDialer, directPD transport.PacketDialer, directPL transport.PacketListener, endpoints directEndpoints, build buildTransportPair) *configyaml.TypeParser[*TransportPair] {
 	var streamEndpoints *configyaml.TypeParser[*Endpoint[transport.StreamConn]]
 	var packetEndpoints *configyaml.TypeParser[*Endpoint[net.Conn]]
 
@@ -107,7 +107,7 @@ func newTransportProvider(directSD transport.StreamDialer, directPD transport.Pa
 
 	transports := newTypeParser(func(ctx context.Context, input configyaml.ConfigNode) (*TransportPair, error) {
 		// If parser directive is missing, parse as Shadowsocks for backwards-compatibility.
-		return parseShadowsocksTransport(ctx, input, streamEndpoints.Parse, packetEndpoints.Parse)
+		return parseShadowsocksTransport(ctx, input, streamEndpoints.Parse, packetEndpoints.Parse, build)
 	})
 
 	// Stream endpoints.
@@ -141,8 +141,8 @@ func newTransportProvider(directSD transport.StreamDialer, directPD transport.Pa
 	packetListeners.RegisterSubParser("shadowsocks", NewShadowsocksPacketListenerSubParser(packetEndpoints.Parse))
 
 	// Transport pairs.
-	transports.RegisterSubParser("tcpudp", NewTCPUDPTransportPairSubParser(streamDialers.Parse, packetListeners.Parse))
-	transports.RegisterSubParser("basic-access", NewProxylessTransportPairSubParser(directWrappedSD, directWrappedPL))
+	transports.RegisterSubParser("tcpudp", newTCPUDPTransportPairSubParser(streamDialers.Parse, packetListeners.Parse, build))
+	transports.RegisterSubParser("basic-access", newProxylessTransportPairSubParser(directWrappedSD, directWrappedPL, build))
 
 	return transports
 }

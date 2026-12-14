@@ -17,6 +17,7 @@
 package outline
 
 import (
+	"net/netip"
 	"strconv"
 	"testing"
 
@@ -42,4 +43,25 @@ func TestVPNListenersBelongToTheirControllers(t *testing.T) {
 	second.notify("b", vpn.ConnectionDisconnected)
 	require.Equal(t, []string{`{"id":"a","status":"Connected"}`}, a.events)
 	require.Equal(t, []string{`{"id":"b","status":"Disconnected"}`}, b.events)
+}
+
+func TestEstablishRequestTunnelSettings(t *testing.T) {
+	installed := vpn.Config{
+		InterfaceName:    "outline-tap0",
+		IPAddress:        netip.MustParseAddr("10.0.85.2"),
+		DNSLinkLocalAddr: netip.MustParseAddr("169.254.113.53"),
+	}
+	req, err := parseEstablishRequest(`{"vpn":{"id":"saved"}}`, installed)
+	require.NoError(t, err)
+	want := installed
+	want.ID = "saved"
+	require.Equal(t, want, req.VPN)
+
+	req, err = parseEstablishRequest(`{"vpn":{"interfaceName":"test-tun","ipAddress":"10.0.86.5","dnsLinkLocalAddress":"169.254.42.53"}}`, installed)
+	require.NoError(t, err)
+	require.Equal(t, "test-tun", req.VPN.InterfaceName)
+	require.Equal(t, "10.0.86.5", req.VPN.IPAddress.String())
+	require.Equal(t, "169.254.42.53", req.VPN.DNSLinkLocalAddr.String())
+	_, err = parseEstablishRequest(`{"vpn":{"dnsLinkLocalAddress":"::1"}}`, installed)
+	require.Error(t, err)
 }

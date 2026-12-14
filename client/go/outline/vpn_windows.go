@@ -54,7 +54,7 @@ type vpnAPI struct {
 // forwarding setup. A manual start needs a working uplink. An automatic restore
 // can return while the session is still waiting for a gateway or retrying setup.
 func (api *vpnAPI) Establish(input string) error {
-	req, err := parseEstablishRequest(input)
+	req, err := parseEstablishRequest(input, vpn.DefaultWindowsTAPConfig())
 	if err != nil {
 		return err
 	}
@@ -245,7 +245,7 @@ func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingRep
 			client.NotifyNetworkChanged()
 		}
 		if forwarding == nil {
-			forwarding, err = openWindowsForwarder(client)
+			forwarding, err = openWindowsForwarder(client, &s.req.VPN)
 			if err != nil {
 				pause()
 				return err
@@ -308,8 +308,8 @@ func (s *windowsSession) forwardOnUplink(ctx context.Context, initial routingRep
 
 // openWindowsForwarder gives the shared desktop packet stack an Outline TAP
 // handle. OutlineService owns the capture routes for the whole session.
-func openWindowsForwarder(client *Client) (*vpn.Forwarder, error) {
-	local, err := vpn.OpenWindowsTAP()
+func openWindowsForwarder(client *Client, config *vpn.Config) (*vpn.Forwarder, error) {
+	local, err := vpn.OpenWindowsTAP(config)
 	if err != nil {
 		return nil, platerrors.PlatformError{Code: platerrors.SetupSystemVPNFailed, Message: "open Outline TAP", Cause: platerrors.ToPlatformError(err)}
 	}

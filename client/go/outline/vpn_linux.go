@@ -32,7 +32,7 @@ type vpnAPI struct {
 // Establish prepares the transport client, closes any previous connection, and
 // starts forwarding through the new NetworkManager TUN device.
 func (api *vpnAPI) Establish(configStr string) (err error) {
-	conf, err := parseEstablishRequest(configStr)
+	conf, err := parseEstablishRequest(configStr, vpn.Config{})
 	if err != nil {
 		return err
 	}

@@ -38,10 +38,15 @@ type establishVpnRequestJSON struct {
 	VPN           vpn.Config `json:"vpn"`
 }
 
-func parseEstablishRequest(input string) (establishVpnRequestJSON, error) {
-	var req establishVpnRequestJSON
+func parseEstablishRequest(input string, defaults vpn.Config) (establishVpnRequestJSON, error) {
+	req := establishVpnRequestJSON{VPN: defaults}
 	if err := json.Unmarshal([]byte(input), &req); err != nil {
 		return req, perrs.PlatformError{Code: perrs.InvalidConfig, Message: "invalid VPN config format", Cause: perrs.ToPlatformError(err)}
+	}
+	req.VPN.IPAddress = req.VPN.IPAddress.Unmap()
+	req.VPN.DNSLinkLocalAddr = req.VPN.DNSLinkLocalAddr.Unmap()
+	if req.VPN.InterfaceName == "" || !req.VPN.IPAddress.Is4() || !req.VPN.DNSLinkLocalAddr.Is4() {
+		return req, perrs.PlatformError{Code: perrs.InvalidConfig, Message: "VPN requires an interface name, a local IPv4 address and a DNS IPv4 address"}
 	}
 	return req, nil
 }
@@ -51,6 +56,7 @@ func parseEstablishRequest(input string) (establishVpnRequestJSON, error) {
 // The caller owns the returned client and must call EndSession.
 func (req *establishVpnRequestJSON) startClient(control func(string, string, syscall.RawConn) error) (*Client, error) {
 	parse := configregistry.NewDesktopTransportParser(
+		req.VPN.DNSLinkLocalAddr,
 		&transport.TCPDialer{Dialer: net.Dialer{KeepAlive: -1, Control: control}},
 		&transport.UDPDialer{Dialer: net.Dialer{Control: control}},
 		&transport.UDPListener{ListenConfig: net.ListenConfig{Control: control}},

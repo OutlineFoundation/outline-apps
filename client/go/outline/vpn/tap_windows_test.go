@@ -42,9 +42,10 @@ func TestInstalledTAP(t *testing.T) {
 		}
 		return count
 	}
+	config := DefaultWindowsTAPConfig()
 	var baseline uint32
 	for cycle := 1; cycle <= 225; cycle++ {
-		dev, err := OpenWindowsTAP()
+		dev, err := OpenWindowsTAP(&config)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -18,16 +18,28 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
+	"slices"
 
 	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
 )
 
+// DefaultWindowsTAPConfig describes the adapter provisioned by the installer.
+// Older EstablishVPN requests sent only the tunnel ID.
+func DefaultWindowsTAPConfig() Config {
+	return Config{
+		InterfaceName:    "outline-tap0",
+		IPAddress:        netip.MustParseAddr("10.0.85.2"),
+		DNSLinkLocalAddr: netip.MustParseAddr("169.254.113.53"),
+	}
+}
+
 // OpenWindowsTAP opens the adapter configured by add_tap_device.bat in the
 // driver's IPv4 TUN mode. The driver handles the Ethernet headers and ARP for
 // the next hop used by OutlineService's capture routes.
-func OpenWindowsTAP() (_ io.ReadWriteCloser, err error) {
-	iface, err := net.InterfaceByName("outline-tap0")
+func OpenWindowsTAP(config *Config) (_ io.ReadWriteCloser, err error) {
+	iface, err := net.InterfaceByName(config.InterfaceName)
 	if err != nil {
 		return nil, err
 	}
@@ -51,13 +63,16 @@ func OpenWindowsTAP() (_ io.ReadWriteCloser, err error) {
 	// TAP-Windows tap-windows.h: TAP_WIN_IOCTL_CONFIG_TUN (10),
 	// CONFIG_DHCP_MASQ (7), CONFIG_DHCP_SET_OPT (9), SET_MEDIA_STATUS (6).
 	// Older installations may have switched from static addresses to DHCP.
+	// OutlineService installs routes via the virtual peer, distinct from the local IP.
+	localIP := config.IPAddress.AsSlice()
+	peer := []byte{10, 0, 85, 1}
 	for _, opt := range []struct {
 		request uint32
 		input   []byte
 	}{
-		{10, []byte{10, 0, 85, 2, 10, 0, 85, 1, 255, 255, 255, 255}},
-		{7, []byte{10, 0, 85, 2, 255, 255, 255, 0, 10, 0, 85, 1, 0, 1, 81, 128}},
-		{9, []byte{6, 4, 169, 254, 113, 53}},
+		{10, slices.Concat(localIP, peer, []byte{255, 255, 255, 255})},
+		{7, slices.Concat(localIP, []byte{255, 255, 255, 0}, peer, []byte{0, 1, 81, 128})},
+		{9, slices.Concat([]byte{6, 4}, config.DNSLinkLocalAddr.AsSlice())},
 		{6, []byte{1, 0, 0, 0}},
 	} {
 		if err := tapControl(h, opt.request, opt.input); err != nil {

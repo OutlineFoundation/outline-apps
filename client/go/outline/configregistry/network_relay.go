@@ -17,6 +17,7 @@ package configregistry
 import (
 	"context"
 	"net"
+	"net/netip"
 	"sync"
 
 	"golang.getoutline.org/sdk/network/packetrelay"
@@ -26,10 +27,10 @@ import (
 
 // NewDesktopTransportParser wires the direct components once for a session.
 // The returned transport refreshes first-hop DNS and retires flows on network changes.
-func NewDesktopTransportParser(sd transport.StreamDialer, pd transport.PacketDialer, pl transport.PacketListener) configyaml.ParseFunc[*TransportPair] {
+func NewDesktopTransportParser(dnsAddress netip.Addr, sd transport.StreamDialer, pd transport.PacketDialer, pl transport.PacketListener) configyaml.ParseFunc[*TransportPair] {
 	return func(ctx context.Context, config configyaml.ConfigNode) (*TransportPair, error) {
 		endpoints := make(directEndpoints)
-		parser := newTransportProvider(sd, pd, pl, endpoints)
+		parser := newTransportProvider(sd, pd, pl, endpoints, outlineDNS{netip.AddrPortFrom(dnsAddress, 53)}.wrapTransportPair)
 		pair, err := parser.Parse(ctx, config)
 		if err != nil {
 			return nil, err
