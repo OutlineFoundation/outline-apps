@@ -102,6 +102,30 @@ The packet listener opens a socket for a route only when a packet is first sent 
 merges the packets received on all routes. If some routes are direct and others are tunneled,
 the connection type is partial.
 
+The `iptable` packet listener isn't supported on Windows yet, because the Windows client needs a single
+first hop to start the VPN. There, it fails with an unsupported error, so you can use `first-supported`
+to fall back to a config that works on every platform:
+
+```yaml
+$type: first-supported
+options:
+  - $type: tcpudp
+    tcp: &vpn
+      $type: shadowsocks
+      endpoint: vpn.example.com:443
+      cipher: chacha20-ietf-poly1305
+      secret: SECRET
+    udp:
+      $type: iptable
+      table:
+        - ips: [157.240.0.0/16, 31.13.64.0/18]
+          listener: {$type: direct}
+      fallback: *vpn
+  - $type: tcpudp
+    tcp: *vpn
+    udp: *vpn
+```
+
 ## Adding a New Strategy or Dialer
 
 To introduce a new network capability (e.g., custom proxy protocol, dialing strategy), follow these steps:

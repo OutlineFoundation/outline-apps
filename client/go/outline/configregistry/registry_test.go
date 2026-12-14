@@ -337,6 +337,42 @@ udp:
 	})
 }
 
+func TestParseIPTableUDPUnsupported(t *testing.T) {
+	supported := ipTablePacketListenerSupported
+	ipTablePacketListenerSupported = false
+	t.Cleanup(func() { ipTablePacketListenerSupported = supported })
+	provider := newTestTransportProvider()
+
+	t.Run("unsupported", func(t *testing.T) {
+		node, err := configyaml.ParseConfigYAML(`{$type: tcpudp, tcp: {$type: block}, udp: {$type: iptable, table: [{ips: [192.0.2.0/24], listener: {$type: direct}}]}}`)
+		require.NoError(t, err)
+		_, err = provider.Parse(context.Background(), node)
+		require.ErrorIs(t, err, errors.ErrUnsupported)
+	})
+
+	t.Run("first-supported falls back", func(t *testing.T) {
+		node, err := configyaml.ParseConfigYAML(`
+$type: first-supported
+options:
+  - $type: tcpudp
+    tcp: {$type: direct}
+    udp:
+      $type: iptable
+      table:
+        - ips: [192.0.2.0/24]
+          listener: {$type: direct}
+      fallback: {$type: block}
+  - $type: tcpudp
+    tcp: {$type: direct}
+    udp: {$type: block}`)
+		require.NoError(t, err)
+
+		transportPair, err := provider.Parse(context.Background(), node)
+		require.NoError(t, err)
+		require.Equal(t, ConnTypeBlocked, transportPair.PacketRelay.ConnType)
+	})
+}
+
 func TestParseBlockUDP(t *testing.T) {
 	node, err := configyaml.ParseConfigYAML(`
 $type: tcpudp
