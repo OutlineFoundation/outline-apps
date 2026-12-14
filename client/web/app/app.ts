@@ -17,6 +17,13 @@ import {OperationTimedOut} from '@outline/infrastructure/timeout_promise';
 
 import {Clipboard} from './clipboard';
 import {EnvironmentVariables} from './environment';
+import {
+  connectPhase,
+  keyKind,
+  keyKindFromAccessKey,
+  metricErrorCode,
+} from './metrics';
+import {readMetricsConsent, writeMetricsConsent} from './metrics_consent';
 import * as config from './outline_server_repository/config';
 import {Settings, SettingsKey, Appearance} from './settings';
 import {Updater} from './updater';
@@ -26,6 +33,7 @@ import * as errors from '../model/errors';
 import * as events from '../model/events';
 import {Server, ServerRepository} from '../model/server';
 import {OutlineErrorReporter} from '../shared/error_reporter';
+import {MetricName, MetricsReporter} from '../shared/metrics_reporter';
 import {ServerConnectionState, ServerListItem} from '../views/servers_view';
 import {SERVER_CONNECTION_INDICATOR_DURATION_MS} from '../views/servers_view/server_connection_indicator';
 
@@ -81,6 +89,12 @@ export function isOutlineAccessKey(url: string): boolean {
 
 const DEFAULT_SERVER_CONNECTION_STATUS_CHANGE_TIMEOUT = 600;
 
+// The metric attributes that describe the transports a server uses.
+function transportAttributes(server: Server) {
+  const {kind, fallback} = server.transport;
+  return {transport: kind, 'transport.fallback': fallback};
+}
+
 export class App {
   private localize: Localizer;
   private ignoredAccessKeys: {[accessKey: string]: boolean} = {};
@@ -100,6 +114,7 @@ export class App {
     urlInterceptor: UrlInterceptor | undefined,
     private clipboard: Clipboard,
     private errorReporter: OutlineErrorReporter,
+    private metrics: MetricsReporter,
     private settings: Settings,
     environmentVars: EnvironmentVariables,
     private updater: Updater,
@@ -189,6 +204,16 @@ export class App {
       'SetLanguageRequested',
       this.setAppLanguage.bind(this)
     );
+    // From the data sharing settings page. The dialog keeps its own choice
+    // until the user presses Continue.
+    this.rootEl.addEventListener(
+      'MetricsConsentChanged',
+      (event: CustomEvent) => this.setMetricsConsent(event.detail.enabled)
+    );
+    this.rootEl.addEventListener(
+      'MetricsConsentConfirmed',
+      this.confirmMetricsConsent.bind(this)
+    );
 
     if (this.appearanceFeatureEnabled) {
       this.rootEl.showAppearanceView = true;
@@ -255,10 +280,21 @@ export class App {
         throw e;
       }
     };
+    const metricsEnabled = readMetricsConsent(this.settings);
+    if (metricsEnabled !== undefined) {
+      this.applyMetricsConsent(metricsEnabled);
+    }
     if (!this.arePrivacyTermsAcked()) {
       this.displayPrivacyView();
-    } else if (this.rootEl.$.serversView.shouldShowZeroState) {
-      this.rootEl.$.addServerView.open = true;
+    } else if (metricsEnabled === undefined) {
+      // Upgraded install: the privacy terms were acknowledged before the data
+      // sharing dialog existed. Ask once; nothing is sent until answered.
+      this.displayDataSharingDialog();
+    } else {
+      this.metrics.count(MetricName.APP_START);
+      if (this.rootEl.$.serversView.shouldShowZeroState) {
+        this.rootEl.$.addServerView.open = true;
+      }
     }
   }
 
@@ -404,8 +440,35 @@ export class App {
   private ackPrivacyTerms() {
     this.rootEl.$.serversView.hidden = false;
     this.rootEl.$.privacyView.open = false;
-    this.rootEl.$.addServerView.open = true;
     this.settings.set(SettingsKey.PRIVACY_ACK, 'true');
+    this.displayDataSharingDialog();
+  }
+
+  private displayDataSharingDialog() {
+    this.rootEl.$.addServerView.open = false;
+    this.rootEl.$.dataSharingDialog.enabled = true;
+    this.rootEl.$.dataSharingDialog.open = true;
+  }
+
+  // The user pressed Continue in the data sharing dialog.
+  private confirmMetricsConsent(event: CustomEvent) {
+    this.setMetricsConsent(event.detail.enabled);
+    this.rootEl.$.dataSharingDialog.open = false;
+    this.metrics.count(MetricName.APP_START);
+    if (this.rootEl.$.serversView.shouldShowZeroState) {
+      this.rootEl.$.addServerView.open = true;
+    }
+  }
+
+  // Persists and applies a choice the user just made.
+  private setMetricsConsent(enabled: boolean) {
+    writeMetricsConsent(this.settings, enabled);
+    this.applyMetricsConsent(enabled);
+  }
+
+  private applyMetricsConsent(enabled: boolean) {
+    this.metrics.setConsent(enabled);
+    this.rootEl.metricsEnabled = enabled;
   }
 
   private setAppLanguage(event: CustomEvent) {
@@ -459,8 +522,14 @@ export class App {
   }
 
   private requestAddServer(event: CustomEvent) {
+    const accessKey: string = event.detail.accessKey;
     this.serverRepo
-      .add(event.detail.accessKey)
+      .add(accessKey)
+      .then(() => {
+        this.metrics.count(MetricName.SERVER_ADDED, {
+          'key.kind': keyKindFromAccessKey(accessKey),
+        });
+      })
       .catch(err => {
         this.changeToDefaultPage();
         this.showLocalizedError(err);
@@ -555,8 +624,15 @@ export class App {
     this.updateServerListItem(serverId, {
       connectionState: ServerConnectionState.CONNECTING,
     });
+    const connectStartedAt = Date.now();
+    // The transport is left to the result metric: for a dynamic key it is not
+    // known until the config has been fetched.
+    this.metrics.count(MetricName.CONNECT_ATTEMPT, {
+      'key.kind': keyKind(server),
+    });
     try {
       await server.connect();
+      this.recordConnectResult(server, connectStartedAt);
       this.updateServerListItem(serverId, {
         connectionState: ServerConnectionState.CONNECTED,
         address: server.address,
@@ -567,6 +643,7 @@ export class App {
       );
       this.maybeShowAutoConnectDialog();
     } catch (e) {
+      this.recordConnectResult(server, connectStartedAt, e);
       this.updateServerListItem(serverId, {
         connectionState: ServerConnectionState.DISCONNECTED,
       });
@@ -759,6 +836,61 @@ export class App {
   }
 
   //#endregion EventQueue event handlers
+
+  //#region Metrics
+
+  // Records the outcome of a connection attempt. Only enum-like values and
+  // durations are attached; see `metrics.ts`.
+  private recordConnectResult(
+    server: Server,
+    connectStartedAt: number,
+    error?: unknown
+  ) {
+    const kind = keyKind(server);
+    const durationMs = Date.now() - connectStartedAt;
+    if (error === undefined) {
+      this.metrics.count(MetricName.CONNECT_RESULT, {
+        'key.kind': kind,
+        ...transportAttributes(server),
+        result: 'success',
+      });
+      this.metrics.distribution(
+        MetricName.CONNECT_DURATION,
+        durationMs,
+        'millisecond',
+        {result: 'success', 'key.kind': kind}
+      );
+      if (kind === 'dynamic') {
+        this.metrics.count(MetricName.DYNAMIC_KEY_FETCH, {result: 'success'});
+      }
+      return;
+    }
+    const phase = connectPhase(error);
+    const code = metricErrorCode(error);
+    this.metrics.count(MetricName.CONNECT_RESULT, {
+      'key.kind': kind,
+      ...transportAttributes(server),
+      result: 'failure',
+      'error.code': code,
+      phase,
+    });
+    this.metrics.distribution(
+      MetricName.CONNECT_DURATION,
+      durationMs,
+      'millisecond',
+      {result: 'failure', 'key.kind': kind}
+    );
+    if (kind === 'dynamic') {
+      this.metrics.count(
+        MetricName.DYNAMIC_KEY_FETCH,
+        phase === 'fetch-config'
+          ? {result: 'failure', 'error.code': code}
+          : {result: 'success'}
+      );
+    }
+  }
+
+  //#endregion Metrics
 
   //#region UI dialogs
 

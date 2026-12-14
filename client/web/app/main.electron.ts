@@ -34,6 +34,15 @@ import {
   OutlineErrorReporter,
   Tags,
 } from '../shared/error_reporter';
+import {
+  MetricsConsentStore,
+  metricsSentryOptions,
+} from '../shared/metrics_reporter';
+import {
+  osMajorFromSystemVersion,
+  PlatformInfo,
+  platformNameFromNode,
+} from '../shared/platform_info';
 
 const isWindows = window.electron.os.platform === 'win32';
 const isLinux = window.electron.os.platform === 'linux';
@@ -109,13 +118,19 @@ class ElectronVpnInstaller implements VpnInstaller {
 }
 
 class ElectronErrorReporter implements OutlineErrorReporter {
-  constructor() {
+  constructor(metricsConsent: MetricsConsentStore) {
+    // The main process holds the offline queue, so it must know the user's
+    // choice too in order to drop queued metrics after sharing is switched off.
+    metricsConsent.subscribe(enabled =>
+      window.electron.methodChannel.send('metrics-consent', enabled)
+    );
     // parameters are initialized in main process
     Sentry.init({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       integrations: (integrations: any) =>
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         getSentryBrowserIntegrations(integrations) as any,
+      ...metricsSentryOptions(metricsConsent),
     });
   }
 
@@ -157,7 +172,16 @@ main({
   },
   getUrlInterceptor: () => interceptor,
   getClipboard: () => new ElectronClipboard(),
-  getErrorReporter: _ => new ElectronErrorReporter(),
+  getErrorReporter: (_, metricsConsent) =>
+    new ElectronErrorReporter(metricsConsent),
+  getMetricsApi: () => Sentry.metrics,
+  getPlatformInfo: (): PlatformInfo => {
+    const platform = platformNameFromNode(window.electron.os.platform);
+    return {
+      platform,
+      osMajor: osMajorFromSystemVersion(platform, window.electron.os.version),
+    };
+  },
   getUpdater: () => new ElectronUpdater(),
   getVpnServiceInstaller: () => new ElectronVpnInstaller(),
   quitApplication: () => window.electron.methodChannel.send('quit-app'),

@@ -29,6 +29,7 @@ import * as errors from '../../model/errors';
 import {PlatformError} from '../../model/platform_error';
 import {Server} from '../../model/server';
 import {getDefaultMethodChannel} from '../method_channel';
+import {transportSummaryFromClientConfig} from '../metrics';
 
 // PLEASE DON'T use this class outside of this `outline_server_repository` folder!
 
@@ -89,6 +90,14 @@ class OutlineServer implements Server {
 
   get address() {
     return this.startRequest?.firstHop || '';
+  }
+
+  get isDynamic() {
+    return this.serviceConfig instanceof DynamicServiceConfig;
+  }
+
+  get transport() {
+    return transportSummaryFromClientConfig(this.startRequest?.client);
   }
 
   async connect() {

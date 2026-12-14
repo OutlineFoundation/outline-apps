@@ -45,6 +45,10 @@ import {
   TunnelStatus,
 } from '../web/app/outline_server_repository/vpn';
 import * as errors from '../web/model/errors';
+import {
+  makeConsentGatedTransport,
+  MetricsConsentStore,
+} from '../web/shared/metrics_reporter';
 
 // TODO: can we define these macros in other .d.ts files with default values?
 // Build-time macros injected by webpack's DefinePlugin:
@@ -123,6 +127,9 @@ let currentTunnel: VpnTunnel | undefined;
  * Sentry must be initialized before electron app is ready:
  *   - https://github.com/getsentry/sentry-electron/blob/3.0.7/src/main/ipc.ts#L70
  */
+// The user's data sharing choice, mirrored from the renderer.
+const metricsConsent = new MetricsConsentStore();
+
 function setupSentry(): void {
   // Use 'typeof(v)' instead of '!!v' here to prevent ReferenceError
   if (typeof SENTRY_DSN !== 'undefined' && typeof APP_VERSION !== 'undefined') {
@@ -132,6 +139,14 @@ function setupSentry(): void {
       release: APP_VERSION,
       maxBreadcrumbs: 100,
       debug: debugMode,
+      // Never attach the client IP or other default personal data.
+      sendDefaultPii: false,
+      // Metrics from the renderer are queued here when they cannot be sent,
+      // for example while the network is blocked. They are re-checked against
+      // the user's data sharing choice when finally flushed.
+      transport: Sentry.makeElectronOfflineTransport(
+        makeConsentGatedTransport(metricsConsent, Sentry.makeElectronTransport)
+      ),
     });
   }
 }
@@ -631,6 +646,11 @@ function main() {
 
   // TODO: refactor channel name and namespace to a constant
   ipcMain.on('outline-ipc-quit-app', quitApp);
+
+  // The renderer owns the data sharing choice; mirror it for the offline queue.
+  ipcMain.on('outline-ipc-metrics-consent', (_, enabled: unknown) => {
+    metricsConsent.set(enabled === true);
+  });
 
   // TODO: refactor channel name and namespace to a constant
   ipcMain.on(

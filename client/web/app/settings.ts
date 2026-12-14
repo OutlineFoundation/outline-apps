@@ -22,6 +22,9 @@ export enum SettingsKey {
   AUTO_CONNECT_DIALOG_DISMISSED = 'auto-connect-dialog-dismissed',
   PRIVACY_ACK = 'privacy-ack',
   APPEARANCE = 'appearance',
+  // Whether anonymous statistics are shared. Absent until the user has
+  // answered the data sharing dialog. See `metrics_consent.ts`.
+  METRICS_ENABLED = 'metrics-enabled',
 }
 
 // Theme options
