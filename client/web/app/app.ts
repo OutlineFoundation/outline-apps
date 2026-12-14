@@ -23,6 +23,7 @@ import {
   keyKindFromAccessKey,
   metricErrorCode,
 } from './metrics';
+import {nextActiveReport} from './metrics_active';
 import {readMetricsConsent, writeMetricsConsent} from './metrics_consent';
 import * as config from './outline_server_repository/config';
 import {Settings, SettingsKey, Appearance} from './settings';
@@ -144,6 +145,14 @@ export class App {
       'resume',
       this.syncConnectivityStateToServerCards.bind(this)
     );
+
+    // The app can stay open for days, so check whether a daily report is due
+    // each time it comes back to the front.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        this.recordActiveIfDue();
+      }
+    });
 
     // Register handlers for events fired by Polymer components.
     this.rootEl.$.serversView.addEventListener(
@@ -463,12 +472,33 @@ export class App {
   // Persists and applies a choice the user just made.
   private setMetricsConsent(enabled: boolean) {
     writeMetricsConsent(this.settings, enabled);
+    if (!enabled) {
+      // Leave no trace of when the app was last used.
+      this.settings.remove(SettingsKey.METRICS_LAST_ACTIVE_DAY);
+    }
     this.applyMetricsConsent(enabled);
   }
 
   private applyMetricsConsent(enabled: boolean) {
     this.metrics.setConsent(enabled);
     this.rootEl.metricsEnabled = enabled;
+    this.recordActiveIfDue();
+  }
+
+  // Reports that the app is active, at most once per UTC day. Nothing is
+  // remembered or sent while data sharing is off. See `metrics_active.ts`.
+  private recordActiveIfDue() {
+    if (readMetricsConsent(this.settings) !== true) {
+      return;
+    }
+    const lastDay = this.settings.get(SettingsKey.METRICS_LAST_ACTIVE_DAY);
+    const {day, attributes} = nextActiveReport(lastDay, new Date());
+    if (day !== lastDay) {
+      this.settings.set(SettingsKey.METRICS_LAST_ACTIVE_DAY, day);
+    }
+    if (attributes) {
+      this.metrics.count(MetricName.APP_ACTIVE, attributes);
+    }
   }
 
   private setAppLanguage(event: CustomEvent) {
@@ -624,6 +654,9 @@ export class App {
     this.updateServerListItem(serverId, {
       connectionState: ServerConnectionState.CONNECTING,
     });
+    // The app can stay open for days, so starting it is not the only sign
+    // that it is in use.
+    this.recordActiveIfDue();
     const connectStartedAt = Date.now();
     // The transport is left to the result metric: for a dynamic key it is not
     // known until the config has been fetched.

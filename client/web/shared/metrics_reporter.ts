@@ -53,6 +53,7 @@ export class MetricsConsentStore {
 /** Metric names. The `client.` prefix keeps them apart from server-side metrics. */
 export enum MetricName {
   APP_START = 'client.app.start',
+  APP_ACTIVE = 'client.app.active',
   SERVER_ADDED = 'client.server.added',
   CONNECT_ATTEMPT = 'client.connect.attempt',
   CONNECT_RESULT = 'client.connect.result',
@@ -86,6 +87,8 @@ export const ALLOWED_ATTRIBUTES: ReadonlySet<string> = new Set([
   'key.kind',
   'transport',
   'transport.fallback',
+  'first.report',
+  'days.since.last',
   'result',
   'error.code',
   'phase',
