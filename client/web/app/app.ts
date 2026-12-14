@@ -882,8 +882,10 @@ export class App {
   }
 
   private isWindows() {
-    // Electron is the only shell without the Capacitor runtime global.
-    return !('Capacitor' in window);
+    // Only the Electron shell exposes window.electron (client/electron/preload.ts); this shared
+    // code is also compiled without its type.
+    const {electron} = window as {electron?: {os: {platform: string}}};
+    return electron?.os.platform === 'win32';
   }
 
   private setAppearance(appearance: Appearance) {
