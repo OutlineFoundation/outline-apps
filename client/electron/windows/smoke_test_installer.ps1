@@ -72,3 +72,10 @@ try {
 } finally {
     $pipe.Dispose()
 }
+
+# Exercise the gateway scanner with a synthetic route table and the VPN disconnected.
+Add-Type -Path @(
+    "$PSScriptRoot/OutlineService/OutlineService/Ipv4RoutingTable.cs"
+    "$PSScriptRoot/tests/GatewayRoutesTest.cs"
+)
+[GatewayRoutesTest]::Run()
