@@ -135,7 +135,7 @@ const metricsConsent = new MetricsConsentStore();
 // in one request.
 const METRICS_FLUSH_DELAY_MS = 1000;
 
-let metricsFlushTimer: NodeJS.Timeout | undefined;
+let metricsFlushTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Sends the buffered metrics shortly after one has been recorded.
