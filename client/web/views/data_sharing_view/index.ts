@@ -39,9 +39,13 @@ export class DataSharingView extends LitElement {
       display: block;
     }
 
-    md-list {
+    /*
+     * Laid out like the lists of the other settings pages, but not an md-list:
+     * that element takes its items out of the tab order, and the switch with
+     * them.
+     */
+    .list {
       background-color: var(--outline-background);
-      --md-list-container-color: var(--outline-card-background);
       color: var(--outline-text-color);
       padding: 8px 0;
     }
@@ -81,7 +85,7 @@ export class DataSharingView extends LitElement {
   render() {
     const label = this.localize('data-sharing-enable');
     return html`
-      <md-list>
+      <div class="list" role="list">
         <md-list-item @click=${this.handleItemClick}>
           <md-icon slot="start">insights</md-icon>
           <md-ripple></md-ripple>
@@ -96,7 +100,7 @@ export class DataSharingView extends LitElement {
             @change=${this.handleChange}
           ></md-switch>
         </md-list-item>
-      </md-list>
+      </div>
     `;
   }
 

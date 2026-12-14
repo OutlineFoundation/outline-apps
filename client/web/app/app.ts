@@ -455,7 +455,8 @@ export class App {
 
   private displayDataSharingDialog() {
     this.rootEl.$.addServerView.open = false;
-    this.rootEl.$.dataSharingDialog.enabled = true;
+    // Sharing is off unless the user turns it on.
+    this.rootEl.$.dataSharingDialog.enabled = false;
     this.rootEl.$.dataSharingDialog.open = true;
   }
 
@@ -472,10 +473,6 @@ export class App {
   // Persists and applies a choice the user just made.
   private setMetricsConsent(enabled: boolean) {
     writeMetricsConsent(this.settings, enabled);
-    if (!enabled) {
-      // Leave no trace of when the app was last used.
-      this.settings.remove(SettingsKey.METRICS_LAST_ACTIVE_DAY);
-    }
     this.applyMetricsConsent(enabled);
   }
 
@@ -486,18 +483,27 @@ export class App {
   }
 
   // Reports that the app is active, at most once per UTC day. Nothing is
-  // remembered or sent while data sharing is off. See `metrics_active.ts`.
+  // sent, and the day is not updated, while data sharing is off. The last day
+  // reported is kept when sharing is turned off, so that turning it back on
+  // the same day does not count the installation twice. See
+  // `metrics_active.ts`.
   private recordActiveIfDue() {
-    if (readMetricsConsent(this.settings) !== true) {
-      return;
-    }
-    const lastDay = this.settings.get(SettingsKey.METRICS_LAST_ACTIVE_DAY);
-    const {day, attributes} = nextActiveReport(lastDay, new Date());
-    if (day !== lastDay) {
-      this.settings.set(SettingsKey.METRICS_LAST_ACTIVE_DAY, day);
-    }
-    if (attributes) {
-      this.metrics.count(MetricName.APP_ACTIVE, attributes);
+    // This runs on the way to connecting and at start. A failure here, such as
+    // storage being unavailable, must never get in the way of the app.
+    try {
+      if (readMetricsConsent(this.settings) !== true) {
+        return;
+      }
+      const lastDay = this.settings.get(SettingsKey.METRICS_LAST_ACTIVE_DAY);
+      const {day, attributes} = nextActiveReport(lastDay, new Date());
+      if (day !== lastDay) {
+        this.settings.set(SettingsKey.METRICS_LAST_ACTIVE_DAY, day);
+      }
+      if (attributes) {
+        this.metrics.count(MetricName.APP_ACTIVE, attributes);
+      }
+    } catch (e) {
+      console.warn('failed to record the active report', e);
     }
   }
 

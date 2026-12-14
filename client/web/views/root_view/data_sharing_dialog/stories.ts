@@ -25,7 +25,7 @@ export default {
   component: 'data-sharing-dialog',
   args: {
     open: true,
-    enabled: true,
+    enabled: false,
   },
 };
 
