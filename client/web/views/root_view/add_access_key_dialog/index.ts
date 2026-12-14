@@ -187,7 +187,7 @@ export class AddAccessKeyDialog extends LitElement {
       this.hasInvalidAccessKey = !(await this.accessKeyValidator(accessKey));
     } catch (e) {
       this.hasInvalidAccessKey = true;
-      this.validationErrorMessage = describeError(e);
+      this.validationErrorMessage = e instanceof Error ? e.message : String(e);
     }
   }
 
@@ -224,19 +224,4 @@ export class AddAccessKeyDialog extends LitElement {
 
     this.accessKey = null;
   }
-}
-
-/** Flattens an error and its causes into a single line, outermost first. */
-function describeError(error: unknown): string {
-  const messages: string[] = [];
-  let current: unknown = error;
-  while (current) {
-    messages.push(
-      current instanceof Error
-        ? current.message || current.name
-        : String(current)
-    );
-    current = current instanceof Error ? current.cause : undefined;
-  }
-  return messages.join(': ');
 }

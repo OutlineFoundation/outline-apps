@@ -94,9 +94,7 @@ describe('AddAccessKeyDialog', () => {
       );
       el.setAttribute('accesskey', VALID_ACCESS_KEY);
       await nextFrame();
-      expect(errorText()).toEqual(
-        'Internal service error: cannot load backend.dll'
-      );
+      expect(errorText()).toEqual('Internal service error');
       expect(confirmDisabled()).toBeTrue();
     });
 
