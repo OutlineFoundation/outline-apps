@@ -131,7 +131,7 @@ export class AboutView extends LitElement {
         ? html`<footer>
             <p>
               ${this.localize('donate-prompt')}
-              <a href="${this.donateUrl}">${this.localize('donate')}</a>
+              <a href="${this.donateUrl}">${this.localize('support-us')}</a>
             </p>
           </footer>`
         : nothing}

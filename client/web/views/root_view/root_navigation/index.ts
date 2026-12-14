@@ -238,7 +238,7 @@ export class RootNavigation extends LitElement {
                 <md-ripple></md-ripple>
                 <md-icon slot="start">favorite</md-icon>
                 <a href="${this.donateUrl}">
-                  <span>${this.localize('donate')}</span>
+                  <span>${this.localize('support-us')}</span>
                   <md-icon id="open-in-new-icon">open_in_new</md-icon>
                 </a>
               </md-list-item>`
