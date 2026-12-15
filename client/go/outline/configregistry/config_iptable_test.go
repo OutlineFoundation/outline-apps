@@ -21,9 +21,9 @@ import (
 	"runtime"
 	"testing"
 
-	"localhost/client/go/configyaml"
-	"golang.getoutline.org/sdk/transport"
 	"github.com/stretchr/testify/require"
+	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/configyaml"
 )
 
 func TestParseIPTableStreamDialer(t *testing.T) {
@@ -253,7 +253,7 @@ table:
 			expectedConnType: ConnTypeBlocked,
 		},
 		{
-			name: "Happy Path - partial blocked",
+			name: "Happy Path - blocked and tunneled routes",
 			configYAML: `
 table:
   - ips:
@@ -264,6 +264,36 @@ table:
     dialer: {name: default}
 `,
 			expectedConnType: ConnTypeTunneled,
+		},
+		{
+			name: "Happy Path - blocked route with direct fallback",
+			configYAML: `
+table:
+  - ips: [192.168.1.0/24]
+    dialer: {name: block}
+fallback: {name: direct}
+`,
+			expectedConnType: ConnTypeDirect,
+		},
+		{
+			name: "Happy Path - tunneled route with blocked fallback",
+			configYAML: `
+table:
+  - ips: [192.168.1.0/24]
+    dialer: {name: dialerA}
+fallback: {name: block}
+`,
+			expectedConnType: ConnTypeTunneled,
+		},
+		{
+			name: "Happy Path - empty IP list allows no traffic",
+			configYAML: `
+table:
+  - ips: []
+    dialer: {name: direct}
+fallback: {name: block}
+`,
+			expectedConnType: ConnTypeBlocked,
 		},
 	}
 
@@ -389,13 +419,22 @@ fallback: {name: direct}`,
 			expectedConnType: ConnTypeDirect,
 		},
 		{
-			name: "blocked routes are ignored",
+			name: "blocked routes with tunneled fallback",
 			configYAML: `
 table:
   - ips: [10.0.0.0/8]
     listener: {name: block}
 fallback: {name: tunnel}`,
 			expectedConnType: ConnTypeTunneled,
+		},
+		{
+			name: "empty IP list allows no traffic",
+			configYAML: `
+table:
+  - ips: []
+    listener: {name: direct}
+fallback: {name: block}`,
+			expectedConnType: ConnTypeBlocked,
 		},
 		{
 			name: "all blocked",

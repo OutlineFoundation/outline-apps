@@ -111,40 +111,6 @@ namespace OutlineService
         // Time, in ms, to wait until considering smartdnsblock.exe to have successfully launched.
         private const int SMART_DNS_BLOCK_TIMEOUT_MS = 1000;
 
-        // https://docs.microsoft.com/en-us/windows/desktop/api/ipmib/ns-ipmib-_mib_ipforwardrow
-        [StructLayout(LayoutKind.Sequential)]
-        internal class MIB_IPFORWARDROW
-        {
-            internal uint dwForwardDest;
-            internal uint dwForwardMask;
-            internal uint dwForwardPolicy;
-            internal uint dwForwardNextHop;
-            internal int dwForwardIfIndex;
-            internal uint dwForwardType;
-            internal uint dwForwardProto;
-            internal uint dwForwardAge;
-            internal uint dwForwardNextHopAS;
-            internal uint dwForwardMetric1;
-            internal uint dwForwardMetric2;
-            internal uint dwForwardMetric3;
-            internal uint dwForwardMetric4;
-            internal uint dwForwardMetric5;
-        }
-
-        // https://docs.microsoft.com/en-us/windows/desktop/api/ipmib/ns-ipmib-_mib_ipforwardtable
-        //
-        // NOTE: Because of the variable-length array, Marshal.PtrToStructure
-        //       will *not* populate the table field. Additionally, we have seen
-        //       crashes following suspend/resume while trying to marshal this
-        //       structure. See #GetSystemIpv4Gateway for more on this, as well
-        //       as for how to traverse the table.
-        [StructLayout(LayoutKind.Sequential)]
-        internal class MIB_IPFORWARDTABLE
-        {
-            internal uint dwNumEntries;
-            internal MIB_IPFORWARDROW[] table;
-        };
-
         // https://docs.microsoft.com/en-us/windows/desktop/api/iphlpapi/nf-iphlpapi-getipforwardtable
         [DllImport("iphlpapi", CharSet = CharSet.Auto)]
         private extern static int GetIpForwardTable(IntPtr pIpForwardTable, ref int pdwSize, bool bOrder);
@@ -809,53 +775,24 @@ namespace OutlineService
                 throw new Exception("could not fetch routing table");
             }
             var buffer = Marshal.AllocHGlobal(bufferSize);
-            if (GetIpForwardTable(buffer, ref bufferSize, true) != 0)
+            try
+            {
+                if (GetIpForwardTable(buffer, ref bufferSize, true) != 0)
+                {
+                    throw new Exception("could not fetch routing table");
+                }
+                var gateway = Ipv4RoutingTable.FindDefaultGateway(buffer, tapInterfaceIndex);
+                if (gateway == null)
+                {
+                    throw new Exception("no gateway found");
+                }
+                gatewayIp = new IPAddress(BitConverter.GetBytes(gateway.dwForwardNextHop)).ToString();
+                gatewayInterfaceIndex = gateway.dwForwardIfIndex;
+            }
+            finally
             {
                 Marshal.FreeHGlobal(buffer);
-                throw new Exception("could not fetch routing table");
             }
-
-            // NOTE: We deliberately *do not marshal the entire
-            //       MIB_IPFORWARDTABLE* owing to unexplained crashes following
-            //       suspend/resume. Fortunately, since that structure is
-            //       logically just a DWORD followed by an array, this entails
-            //       little extra work.
-            var numEntries = Marshal.ReadInt32(buffer);
-            MIB_IPFORWARDROW bestRow = null;
-            var rowPtr = buffer + Marshal.SizeOf(numEntries);
-            for (int i = 0; i < numEntries; i++)
-            {
-                MIB_IPFORWARDROW row = (MIB_IPFORWARDROW)Marshal.PtrToStructure(rowPtr, typeof(MIB_IPFORWARDROW));
-
-                // Must be a gateway (see note above on how we can improve this).
-                if (row.dwForwardDest != 0)
-                {
-                    continue;
-                }
-
-                // Must not be the TAP device.
-                if (row.dwForwardIfIndex == tapInterfaceIndex)
-                {
-                    continue;
-                }
-
-                if (bestRow == null || row.dwForwardMetric1 < bestRow.dwForwardMetric1)
-                {
-                    bestRow = row;
-                }
-
-                rowPtr += Marshal.SizeOf(typeof(MIB_IPFORWARDROW));
-            }
-
-            Marshal.FreeHGlobal(buffer);
-
-            if (bestRow == null)
-            {
-                throw new Exception("no gateway found");
-            }
-
-            gatewayIp = new IPAddress(BitConverter.GetBytes(bestRow.dwForwardNextHop)).ToString();
-            gatewayInterfaceIndex = bestRow.dwForwardIfIndex;
         }
 
         // Updates, if Outline is connected, the routing table to reflect a new
@@ -1022,9 +959,9 @@ namespace OutlineService
     internal class ServiceRequest
     {
         [DataMember]
-        internal string action;
+        internal string action { get; set; }
         [DataMember]
-        internal Dictionary<string, string> parameters;
+        internal Dictionary<string, string> parameters { get; set; }
     }
 
     [DataContract]

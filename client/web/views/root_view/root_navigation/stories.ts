@@ -24,12 +24,18 @@ export default {
   args: {
     open: true,
     dataCollectionPageUrl: 'https://getoutline.org/policies/data-collection',
+    donateUrl: 'https://donate.outline.org',
   },
 };
 
-export const Example = ({open, dataCollectionPageUrl}: RootNavigation) =>
+export const Example = ({
+  open,
+  dataCollectionPageUrl,
+  donateUrl,
+}: RootNavigation) =>
   html`<root-navigation
     .localize=${localize}
     .open=${open}
     .dataCollectionPageUrl=${dataCollectionPageUrl}
+    .donateUrl=${donateUrl}
   ></root-navigation>`;

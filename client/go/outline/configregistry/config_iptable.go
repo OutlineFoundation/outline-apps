@@ -21,9 +21,9 @@ import (
 	"net/netip"
 	"runtime"
 
+	"golang.getoutline.org/sdk/transport"
 	"localhost/client/go/configyaml"
 	"localhost/client/go/outline/iptable"
-	"golang.getoutline.org/sdk/transport"
 )
 
 type ipTableRootConfig struct {
@@ -44,45 +44,6 @@ type ipTablePacketListenerRootConfig struct {
 type ipTablePacketListenerEntryConfig struct {
 	IPs      []string              `yaml:"ips"`
 	Listener configyaml.ConfigNode `yaml:"listener"`
-}
-
-// ipTableConnTypes computes the [ConnType] of an IP table from the types of its routes.
-// Blocked routes don't affect the result, unless all routes are blocked.
-type ipTableConnTypes struct {
-	allConnTunnelled bool
-	allConnDirect    bool
-	allConnBlocked   bool
-}
-
-func newIPTableConnTypes() *ipTableConnTypes {
-	return &ipTableConnTypes{allConnTunnelled: true, allConnDirect: true, allConnBlocked: true}
-}
-
-func (c *ipTableConnTypes) add(connType ConnType) {
-	if connType == ConnTypeBlocked {
-		return
-	}
-	c.allConnBlocked = false
-	if connType != ConnTypeTunneled {
-		c.allConnTunnelled = false
-	}
-	if connType != ConnTypeDirect {
-		c.allConnDirect = false
-	}
-}
-
-func (c *ipTableConnTypes) result() (ConnType, error) {
-	if c.allConnBlocked {
-		return ConnTypeBlocked, nil
-	} else if c.allConnDirect && c.allConnTunnelled {
-		// These should never happen because we require a non-empty table.
-		return 0, fmt.Errorf("allConnDirect, allConnTunnelled cannot all be true")
-	} else if c.allConnTunnelled {
-		return ConnTypeTunneled, nil
-	} else if c.allConnDirect {
-		return ConnTypeDirect, nil
-	}
-	return ConnTypePartial, nil
 }
 
 // parseIPTablePrefix parses an IP table entry as a CIDR prefix or a single IP address.
@@ -112,7 +73,7 @@ func parseIPTableStreamDialer(
 		return nil, errors.New("iptable config 'table' must not be empty for stream dialer")
 	}
 
-	connTypes := newIPTableConnTypes()
+	var summary ConnTypeSummary
 	dialerTable := iptable.NewIPTable[transport.StreamDialer]()
 	for i, entryCfg := range rootCfg.Table {
 		if entryCfg.Dialer == nil {
@@ -123,7 +84,6 @@ func parseIPTableStreamDialer(
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse nested stream dialer for table entry %d: %w", i, err)
 		}
-		connTypes.add(parsedSubDialer.ConnType)
 
 		ipsDialer := transport.FuncStreamDialer(parsedSubDialer.Dial)
 		for _, ip := range entryCfg.IPs {
@@ -132,6 +92,7 @@ func parseIPTableStreamDialer(
 				return nil, err
 			}
 			dialerTable.AddPrefix(prefix, ipsDialer)
+			summary.Add(parsedSubDialer.ConnType)
 		}
 	}
 
@@ -141,7 +102,7 @@ func parseIPTableStreamDialer(
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse nested stream dialer fallback: %w", err)
 		}
-		connTypes.add(parsedFallbackDialer.ConnType)
+		summary.Add(parsedFallbackDialer.ConnType)
 		fallbackDialer = transport.FuncStreamDialer(parsedFallbackDialer.Dial)
 	}
 
@@ -150,15 +111,10 @@ func parseIPTableStreamDialer(
 		return nil, fmt.Errorf("failed to create IPTableStreamDialer: %w", err)
 	}
 
-	connType, err := connTypes.result()
-	if err != nil {
-		return nil, err
-	}
-
 	return &Dialer[transport.StreamConn]{
 		Dial: dialer.DialStream,
 		ConnectionProviderInfo: ConnectionProviderInfo{
-			ConnType: connType,
+			ConnType: summary.ConnType(),
 		},
 	}, nil
 }
@@ -190,7 +146,7 @@ func parseIPTablePacketListener(
 		return nil, errors.New("iptable config 'table' must not be empty for packet listener")
 	}
 
-	connTypes := newIPTableConnTypes()
+	var summary ConnTypeSummary
 	listenerTable := iptable.NewIPTable[transport.PacketListener]()
 	for i, entryCfg := range rootCfg.Table {
 		if entryCfg.Listener == nil {
@@ -201,7 +157,6 @@ func parseIPTablePacketListener(
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse nested packet listener for table entry %d: %w", i, err)
 		}
-		connTypes.add(parsedSubListener.ConnType)
 
 		for _, ip := range entryCfg.IPs {
 			prefix, err := parseIPTablePrefix(i, ip)
@@ -210,6 +165,7 @@ func parseIPTablePacketListener(
 			}
 			// The *PacketListener pointer identifies the route's socket in iptable.PacketListener.
 			listenerTable.AddPrefix(prefix, parsedSubListener)
+			summary.Add(parsedSubListener.ConnType)
 		}
 	}
 
@@ -219,7 +175,7 @@ func parseIPTablePacketListener(
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse nested packet listener fallback: %w", err)
 		}
-		connTypes.add(parsedFallbackListener.ConnType)
+		summary.Add(parsedFallbackListener.ConnType)
 		fallbackListener = parsedFallbackListener
 	}
 
@@ -228,14 +184,9 @@ func parseIPTablePacketListener(
 		return nil, fmt.Errorf("failed to create IPTablePacketListener: %w", err)
 	}
 
-	connType, err := connTypes.result()
-	if err != nil {
-		return nil, err
-	}
-
 	return &PacketListener{
 		ConnectionProviderInfo: ConnectionProviderInfo{
-			ConnType: connType,
+			ConnType: summary.ConnType(),
 		},
 		PacketListener: listener,
 	}, nil

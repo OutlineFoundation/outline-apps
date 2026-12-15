@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import * as config from './config';
+import {InvalidServiceConfiguration} from '../../model/errors';
 import * as methodChannel from '../method_channel';
 
 describe('parseAccessKey', () => {
@@ -21,8 +22,11 @@ describe('parseAccessKey', () => {
       if (!params) {
         throw Error('empty transport config');
       }
-      if (params.indexOf('invalid') > -1) {
-        throw Error('fake invalid config');
+      if (params.indexOf('cause-invalid-key-error') > -1) {
+        throw new InvalidServiceConfiguration('fake invalid config');
+      }
+      if (params.indexOf('cause-backend-failure') > -1) {
+        throw new Error('fake backend failure');
       }
       return `{"client": ${JSON.stringify(
         params
@@ -67,5 +71,23 @@ describe('parseAccessKey', () => {
         config.ConnectionType.TUNNELED
       )
     );
+  });
+
+  it('reports a rejected ss:// key as an invalid configuration', async () => {
+    await expectAsync(
+      config.parseAccessKey('ss://cause-invalid-key-error@example.com:4321')
+    ).toBeRejectedWithError(InvalidServiceConfiguration);
+  });
+
+  it('reports a key with a malformed name fragment as invalid', async () => {
+    await expectAsync(
+      config.parseAccessKey('ssconf://example.com/config#100%')
+    ).toBeRejectedWithError(InvalidServiceConfiguration);
+  });
+
+  it('propagates backend failures that are not about the key', async () => {
+    await expectAsync(
+      config.parseAccessKey('ss://cause-backend-failure@example.com:4321')
+    ).toBeRejectedWithError(Error, 'fake backend failure');
   });
 });

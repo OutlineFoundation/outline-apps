@@ -23,13 +23,15 @@ export default {
   args: {
     build: 123456,
     version: '0.0.0-dev',
+    donateUrl: 'https://donate.outline.org',
   },
 };
 
-export const Example = ({build, version}: AboutView) => html`
+export const Example = ({build, version, donateUrl}: AboutView) => html`
   <about-view
     build=${build}
     version=${version}
+    .donateUrl=${donateUrl}
     .localize=${localize}
   ></about-view>
 `;

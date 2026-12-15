@@ -68,6 +68,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Ipv4RoutingTable.cs" />
     <Compile Include="OutlineService.cs">
       <SubType>Component</SubType>
     </Compile>
