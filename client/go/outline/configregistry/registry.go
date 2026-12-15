@@ -19,7 +19,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"sync"
 
 	"golang.getoutline.org/sdk/transport"
 	"localhost/client/go/configyaml"
@@ -79,17 +78,18 @@ func NewDefaultTransportProvider(directSD transport.StreamDialer, directPD trans
 		}
 	})
 
-	directRelay := sync.OnceValues(func() (*PacketRelay, error) {
-		if directPL == nil {
-			return nil, fmt.Errorf("direct packet listener not available: %w", errors.ErrUnsupported)
-		}
-		return newListenerRelay(directPL, ConnectionProviderInfo{ConnType: ConnTypeDirect})
-	})
+	var directRelay *PacketRelay
+	var directRelayErr error
+	if directPL == nil {
+		directRelayErr = fmt.Errorf("direct packet listener not available: %w", errors.ErrUnsupported)
+	} else {
+		directRelay, directRelayErr = newListenerRelay(directPL, ConnectionProviderInfo{ConnType: ConnTypeDirect})
+	}
 	packetRelays := newTypeParser(func(ctx context.Context, input configyaml.ConfigNode) (*PacketRelay, error) {
 		switch input.(type) {
 		case nil:
-			// An absent config implicitly means UDP.
-			return directRelay()
+			// An absent config implicitly means direct access.
+			return directRelay, directRelayErr
 		default:
 			return nil, errors.New("parser not specified")
 		}
@@ -135,7 +135,7 @@ func NewDefaultTransportProvider(directSD transport.StreamDialer, directPD trans
 	// Packet relays.
 	packetRelays.RegisterSubParser("block", NewBlockPacketRelaySubParser())
 	packetRelays.RegisterSubParser("direct", func(ctx context.Context, input map[string]any) (*PacketRelay, error) {
-		return directRelay()
+		return directRelay, directRelayErr
 	})
 	packetRelays.RegisterSubParser("shadowsocks", NewShadowsocksPacketRelaySubParser(packetEndpoints.Parse))
 
