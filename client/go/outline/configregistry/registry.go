@@ -137,6 +137,7 @@ func NewDefaultTransportProvider(directSD transport.StreamDialer, directPD trans
 	packetRelays.RegisterSubParser("direct", func(ctx context.Context, input map[string]any) (*PacketRelay, error) {
 		return directRelay, directRelayErr
 	})
+	packetRelays.RegisterSubParser("iptable", NewIPTablePacketRelaySubParser(packetRelays.Parse))
 	packetRelays.RegisterSubParser("shadowsocks", NewShadowsocksPacketRelaySubParser(packetEndpoints.Parse))
 
 	// Transport pairs.

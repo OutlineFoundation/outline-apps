@@ -109,6 +109,16 @@ type PacketRelay struct {
 	ConnectionProviderInfo
 	packetrelay.PacketRelay
 	NotifyNetworkChanged func()
+	// An owning relay can bound a slow open and keep a child alive until the
+	// whole application association expires. Other native relays open directly.
+	openChild func(context.Context) (packetrelay.PacketSender, packetrelay.PacketReceiver, error)
+}
+
+func (r *PacketRelay) openRoute(ctx context.Context) (packetrelay.PacketSender, packetrelay.PacketReceiver, error) {
+	if r.openChild != nil {
+		return r.openChild(ctx)
+	}
+	return r.NewAssociation()
 }
 
 // DialFunc is a generic dialing function that can return any type of connction given a context and address.
