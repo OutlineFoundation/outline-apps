@@ -46,13 +46,6 @@ type ipTablePacketListenerEntryConfig struct {
 	Listener configyaml.ConfigNode `yaml:"listener"`
 }
 
-// ipTablePacketListenerSupported reports whether the iptable packet listener is supported on this platform.
-//
-// It's not supported on Windows because the Windows client needs a single first hop to start the VPN,
-// and an iptable has none (see https://github.com/OutlineFoundation/outline-apps/issues/2887).
-// Returning [errors.ErrUnsupported] lets configs use first-supported to fall back on Windows.
-var ipTablePacketListenerSupported = runtime.GOOS != "windows"
-
 // ipTableConnTypes computes the [ConnType] of an IP table from the types of its routes.
 // Blocked routes don't affect the result, unless all routes are blocked.
 type ipTableConnTypes struct {
@@ -181,7 +174,10 @@ func parseIPTablePacketListener(
 	configMap map[string]any,
 	parsePL configyaml.ParseFunc[*PacketListener],
 ) (*PacketListener, error) {
-	if !ipTablePacketListenerSupported {
+	// It's not supported on Windows because the Windows client needs a single first hop to start the VPN,
+	// and an iptable has none (see https://github.com/OutlineFoundation/outline-apps/issues/2887).
+	// Returning [errors.ErrUnsupported] lets configs use first-supported to fall back on Windows.
+	if runtime.GOOS == "windows" {
 		return nil, fmt.Errorf("iptable packet listener is not supported on %s: %w", runtime.GOOS, errors.ErrUnsupported)
 	}
 

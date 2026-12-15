@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"runtime"
 	"testing"
 	"time"
 
@@ -236,6 +237,9 @@ func (l *recordingPacketListener) ListenPacket(ctx context.Context) (net.PacketC
 }
 
 func TestParseIPTableUDP(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the iptable packet listener is not supported on Windows")
+	}
 	provider := newTestTransportProvider()
 
 	t.Run("direct routes with tunneled fallback are partial", func(t *testing.T) {
@@ -337,20 +341,21 @@ udp:
 	})
 }
 
-func TestParseIPTableUDPUnsupported(t *testing.T) {
-	supported := ipTablePacketListenerSupported
-	ipTablePacketListenerSupported = false
-	t.Cleanup(func() { ipTablePacketListenerSupported = supported })
+func TestParseIPTableUDPWindows(t *testing.T) {
 	provider := newTestTransportProvider()
 
-	t.Run("unsupported", func(t *testing.T) {
+	t.Run("unsupported on Windows only", func(t *testing.T) {
 		node, err := configyaml.ParseConfigYAML(`{$type: tcpudp, tcp: {$type: block}, udp: {$type: iptable, table: [{ips: [192.0.2.0/24], listener: {$type: direct}}]}}`)
 		require.NoError(t, err)
 		_, err = provider.Parse(context.Background(), node)
-		require.ErrorIs(t, err, errors.ErrUnsupported)
+		if runtime.GOOS == "windows" {
+			require.ErrorIs(t, err, errors.ErrUnsupported)
+		} else {
+			require.NoError(t, err)
+		}
 	})
 
-	t.Run("first-supported falls back", func(t *testing.T) {
+	t.Run("first-supported falls back on Windows", func(t *testing.T) {
 		node, err := configyaml.ParseConfigYAML(`
 $type: first-supported
 options:
@@ -369,7 +374,11 @@ options:
 
 		transportPair, err := provider.Parse(context.Background(), node)
 		require.NoError(t, err)
-		require.Equal(t, ConnTypeBlocked, transportPair.PacketRelay.ConnType)
+		if runtime.GOOS == "windows" {
+			require.Equal(t, ConnTypeBlocked, transportPair.PacketRelay.ConnType)
+		} else {
+			require.Equal(t, ConnTypeDirect, transportPair.PacketRelay.ConnType)
+		}
 	})
 }
 

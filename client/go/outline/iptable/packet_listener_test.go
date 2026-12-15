@@ -34,9 +34,15 @@ type sentPacket struct {
 	addr string
 }
 
+type incomingPacket struct {
+	data []byte
+	addr net.Addr
+	err  error
+}
+
 type fakePacketConn struct {
 	sent     chan sentPacket
-	incoming chan receivedPacket
+	incoming chan incomingPacket
 
 	mu            sync.Mutex
 	closed        chan struct{}
@@ -111,7 +117,7 @@ func (l *fakePacketListener) ListenPacket(ctx context.Context) (net.PacketConn, 
 	}
 	conn := &fakePacketConn{
 		sent:     make(chan sentPacket, 10),
-		incoming: make(chan receivedPacket),
+		incoming: make(chan incomingPacket),
 		closed:   make(chan struct{}),
 	}
 	l.conns = append(l.conns, conn)
@@ -214,8 +220,8 @@ func TestPacketListener_ReadFromMergesRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	go func() {
-		routed.openedConns()[0].incoming <- receivedPacket{data: []byte("from routed"), addr: udpAddr("10.0.0.1:443")}
-		fallback.openedConns()[0].incoming <- receivedPacket{data: []byte("from fallback"), addr: udpAddr("8.8.8.8:53")}
+		routed.openedConns()[0].incoming <- incomingPacket{data: []byte("from routed"), addr: udpAddr("10.0.0.1:443")}
+		fallback.openedConns()[0].incoming <- incomingPacket{data: []byte("from fallback"), addr: udpAddr("8.8.8.8:53")}
 	}()
 
 	got := map[string]string{}
@@ -242,8 +248,8 @@ func TestPacketListener_ReadFromShortBuffer(t *testing.T) {
 	require.NoError(t, err)
 	go func() {
 		incoming := fallback.openedConns()[0].incoming
-		incoming <- receivedPacket{data: []byte("too long"), addr: udpAddr("8.8.8.8:53")}
-		incoming <- receivedPacket{data: []byte("fits"), addr: udpAddr("8.8.8.8:53")}
+		incoming <- incomingPacket{data: []byte("too long"), addr: udpAddr("8.8.8.8:53")}
+		incoming <- incomingPacket{data: []byte("fits"), addr: udpAddr("8.8.8.8:53")}
 	}()
 
 	buf := make([]byte, 4)
@@ -252,6 +258,13 @@ func TestPacketListener_ReadFromShortBuffer(t *testing.T) {
 	n, _, err := conn.ReadFrom(buf)
 	require.NoError(t, err)
 	require.Equal(t, "fits", string(buf[:n]))
+
+	// A packet that fills the route's read buffer may have been truncated by the socket.
+	go func() {
+		fallback.openedConns()[0].incoming <- incomingPacket{data: make([]byte, readBufferSize+1), addr: udpAddr("8.8.8.8:53")}
+	}()
+	_, _, err = conn.ReadFrom(make([]byte, 2*readBufferSize))
+	require.ErrorIs(t, err, io.ErrShortBuffer)
 }
 
 func TestPacketListener_ReadDeadline(t *testing.T) {
@@ -284,7 +297,7 @@ func TestPacketListener_ReadDeadline(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 			conn.SetReadDeadline(time.Now().Add(time.Second))
 			time.Sleep(100 * time.Millisecond)
-			fallback.openedConns()[0].incoming <- receivedPacket{data: []byte("late"), addr: udpAddr("8.8.8.8:53")}
+			fallback.openedConns()[0].incoming <- incomingPacket{data: []byte("late"), addr: udpAddr("8.8.8.8:53")}
 		}()
 		buf := make([]byte, 10)
 		n, _, err := conn.ReadFrom(buf)
@@ -302,6 +315,17 @@ func TestPacketListener_ReadDeadline(t *testing.T) {
 		_, _, err := conn.ReadFrom(make([]byte, 10))
 		require.ErrorIs(t, err, os.ErrDeadlineExceeded)
 		require.Less(t, time.Since(start), time.Second)
+	})
+
+	t.Run("past deadline with a packet waiting", func(t *testing.T) {
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(-time.Second)))
+		fallback.openedConns()[0].incoming <- incomingPacket{data: []byte("waiting"), addr: udpAddr("8.8.8.8:53")}
+		// Let the route's reader get ready to hand over the packet.
+		time.Sleep(10 * time.Millisecond)
+		for range 20 {
+			_, _, err := conn.ReadFrom(make([]byte, 10))
+			require.ErrorIs(t, err, os.ErrDeadlineExceeded)
+		}
 	})
 }
 
@@ -337,7 +361,7 @@ func TestPacketListener_RouteReadErrorReopensRoute(t *testing.T) {
 	require.NoError(t, err)
 	readErr := errors.New("read failed")
 	go func() {
-		fallback.openedConns()[0].incoming <- receivedPacket{addr: udpAddr("8.8.8.8:53"), err: readErr}
+		fallback.openedConns()[0].incoming <- incomingPacket{addr: udpAddr("8.8.8.8:53"), err: readErr}
 	}()
 	_, _, err = conn.ReadFrom(make([]byte, 10))
 	require.ErrorIs(t, err, readErr)

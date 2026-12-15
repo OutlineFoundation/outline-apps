@@ -15,6 +15,7 @@
 package iptable
 
 import (
+	"net"
 	"net/netip"
 )
 
@@ -82,4 +83,21 @@ func (table *ipTable[V]) Lookup(lookupAddress netip.Addr) V {
 	} else {
 		return lookupInBuckets(lookupAddress, table.ipv6Buckets[:])
 	}
+}
+
+// lookupInTable selects the route for address, which is an IP or an IP and port.
+// It returns the value of the longest prefix in table that matches the IP, or fallback if
+// there's no match or address isn't an IP. It returns false if neither is set.
+func lookupInTable[V comparable](table IPTable[V], fallback V, address string) (V, bool) {
+	var zeroV V
+	host := address
+	if _host, _, err := net.SplitHostPort(address); err == nil {
+		host = _host
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		if selected := table.Lookup(ip); selected != zeroV {
+			return selected, true
+		}
+	}
+	return fallback, fallback != zeroV
 }

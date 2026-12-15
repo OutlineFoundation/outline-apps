@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"testing"
 
 	"localhost/client/go/configyaml"
@@ -333,6 +334,9 @@ table:
 }
 
 func TestParseIPTablePacketListener(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the iptable packet listener is not supported on Windows")
+	}
 	ctx := context.Background()
 
 	parsePL := func(ctx context.Context, config configyaml.ConfigNode) (*PacketListener, error) {
