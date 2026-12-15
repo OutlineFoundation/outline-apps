@@ -15,6 +15,12 @@
 package configregistry
 
 import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/netip"
+	"sync"
 	"time"
 
 	"golang.getoutline.org/sdk/network/packetrelay"
@@ -28,5 +34,64 @@ func newListenerRelay(listener transport.PacketListener, info ConnectionProvider
 	if err != nil {
 		return nil, err
 	}
-	return &PacketRelay{ConnectionProviderInfo: info, PacketRelay: relay}, nil
+	return &PacketRelay{
+		ConnectionProviderInfo: info,
+		PacketRelay:            relay,
+		// The parent association owns the idle timeout, so activity on
+		// another route keeps this socket open.
+		openChild: func(ctx context.Context) (packetrelay.PacketSender, packetrelay.PacketReceiver, error) {
+			conn, err := listener.ListenPacket(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			a := &listenerAssociation{conn}
+			return a, a, nil
+		},
+	}, nil
+}
+
+type listenerAssociation struct {
+	conn net.PacketConn
+}
+
+func (a *listenerAssociation) Close() error { return a.conn.Close() }
+
+func (a *listenerAssociation) SendPacket(p []byte, dst netip.AddrPort) error {
+	_, err := a.conn.WriteTo(p, net.UDPAddrFromAddrPort(dst))
+	if errors.Is(err, net.ErrClosed) {
+		return packetrelay.ErrClosed
+	}
+	return err
+}
+
+// Read whole datagrams: UDP ReadFrom can silently truncate to a short buffer.
+// Each active receiver borrows one buffer for its entire receive loop.
+type udpPacketBuffer [65535]byte
+
+var routeBuffers = sync.Pool{New: func() any { return new(udpPacketBuffer) }}
+
+func (a *listenerAssociation) ReceivePackets(h packetrelay.PacketHandler) error {
+	buf := routeBuffers.Get().(*udpPacketBuffer)
+	defer routeBuffers.Put(buf)
+	for {
+		n, from, err := a.conn.ReadFrom(buf[:])
+		if errors.Is(err, io.ErrShortBuffer) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		var src netip.AddrPort
+		if udp, ok := from.(*net.UDPAddr); ok {
+			src = udp.AddrPort()
+		} else {
+			src, err = netip.ParseAddrPort(from.String())
+			if err != nil {
+				return err
+			}
+		}
+		if err := h.HandlePacket(buf[:n], src); err != nil {
+			return err
+		}
+	}
 }

@@ -19,7 +19,9 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"runtime"
 
+	"golang.getoutline.org/sdk/network/packetrelay"
 	"golang.getoutline.org/sdk/transport"
 	"localhost/client/go/configyaml"
 	"localhost/client/go/outline/iptable"
@@ -33,6 +35,29 @@ type ipTableRootConfig struct {
 type ipTableEntryConfig struct {
 	IPs    []string              `yaml:"ips"`
 	Dialer configyaml.ConfigNode `yaml:"dialer"`
+}
+
+type ipTablePacketRelayRootConfig struct {
+	Table    []ipTablePacketRelayEntryConfig `yaml:"table"`
+	Fallback configyaml.ConfigNode           `yaml:"fallback,omitempty"`
+}
+
+type ipTablePacketRelayEntryConfig struct {
+	IPs      []string              `yaml:"ips"`
+	Listener configyaml.ConfigNode `yaml:"listener"`
+}
+
+// parseIPTablePrefix parses an IP table entry as a CIDR prefix or a single IP address.
+func parseIPTablePrefix(entryIndex int, ip string) (netip.Prefix, error) {
+	parsedPrefix, errPrefix := netip.ParsePrefix(ip)
+	if errPrefix == nil {
+		return parsedPrefix, nil
+	}
+	addr, errAddr := netip.ParseAddr(ip)
+	if errAddr != nil {
+		return netip.Prefix{}, fmt.Errorf("iptable entry %d IP '%s' is not a valid IP address or CIDR prefix: failed to parse as prefix (%v) and failed to parse as address (%v)", entryIndex, ip, errPrefix, errAddr)
+	}
+	return netip.PrefixFrom(addr, addr.BitLen()), nil
 }
 
 func parseIPTableStreamDialer(
@@ -65,19 +90,11 @@ func parseIPTableStreamDialer(
 		ipsDialer := transport.FuncStreamDialer(parsedSubDialer.Dial)
 
 		for _, ip := range entryCfg.IPs {
-			var currentPrefix netip.Prefix
-			parsedPrefix, errPrefix := netip.ParsePrefix(ip)
-			if errPrefix == nil {
-				currentPrefix = parsedPrefix
-			} else {
-				addr, errAddr := netip.ParseAddr(ip)
-				if errAddr != nil {
-					return nil, fmt.Errorf("iptable entry %d IP '%s' is not a valid IP address or CIDR prefix: failed to parse as prefix (%v) and failed to parse as address (%v)", i, ip, errPrefix, errAddr)
-				}
-				currentPrefix = netip.PrefixFrom(addr, addr.BitLen())
+			prefix, err := parseIPTablePrefix(i, ip)
+			if err != nil {
+				return nil, err
 			}
-
-			dialerTable.AddPrefix(currentPrefix, ipsDialer)
+			dialerTable.AddPrefix(prefix, ipsDialer)
 			summary.Add(parsedSubDialer.ConnType)
 		}
 	}
@@ -112,5 +129,78 @@ func parseIPTableStreamDialer(
 func NewIPTableStreamDialerSubParser(parseSD configyaml.ParseFunc[*Dialer[transport.StreamConn]]) func(ctx context.Context, input map[string]any) (*Dialer[transport.StreamConn], error) {
 	return func(ctx context.Context, input map[string]any) (*Dialer[transport.StreamConn], error) {
 		return parseIPTableStreamDialer(ctx, input, parseSD)
+	}
+}
+
+func NewIPTablePacketRelaySubParser(parseRelay configyaml.ParseFunc[*PacketRelay]) func(context.Context, map[string]any) (*PacketRelay, error) {
+	return func(ctx context.Context, input map[string]any) (*PacketRelay, error) {
+		// Windows startup still requires a single first hop (#2887).
+		if runtime.GOOS == "windows" {
+			return nil, fmt.Errorf("UDP iptable on Windows: %w", errors.ErrUnsupported)
+		}
+		var cfg ipTablePacketRelayRootConfig
+		if err := configyaml.MapToAny(input, &cfg); err != nil {
+			return nil, fmt.Errorf("invalid UDP iptable: %w", err)
+		}
+		if len(cfg.Table) == 0 {
+			return nil, errors.New("UDP iptable must have at least one table entry")
+		}
+
+		var summary ConnTypeSummary
+		children := make(map[*PacketRelay]*iptable.Route)
+		registerRoute := func(child *PacketRelay) *iptable.Route {
+			if route := children[child]; route != nil {
+				return route
+			}
+			summary.Add(child.ConnType)
+			route := &iptable.Route{Open: child.openRoute}
+			children[child] = route
+			return route
+		}
+
+		router := &iptable.PacketRelay{Table: iptable.NewIPTable[*iptable.Route]()}
+		for i, entry := range cfg.Table {
+			if entry.Listener == nil {
+				return nil, fmt.Errorf("iptable entry %d has no listener specified", i)
+			}
+			child, err := parseRelay(ctx, entry.Listener)
+			if err != nil {
+				return nil, fmt.Errorf("iptable entry %d: %w", i, err)
+			}
+			for _, ip := range entry.IPs {
+				prefix, err := parseIPTablePrefix(i, ip)
+				if err != nil {
+					return nil, err
+				}
+				if err := router.Table.AddPrefix(prefix, registerRoute(child)); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if cfg.Fallback != nil {
+			fallback, err := parseRelay(ctx, cfg.Fallback)
+			if err != nil {
+				return nil, fmt.Errorf("iptable fallback: %w", err)
+			}
+			router.Fallback = registerRoute(fallback)
+		}
+		timed, err := packetrelay.NewTimeoutPacketRelay(router, udpIdleTimeout)
+		if err != nil {
+			return nil, err
+		}
+		return &PacketRelay{
+			ConnectionProviderInfo: ConnectionProviderInfo{ConnType: summary.ConnType()},
+			PacketRelay:            timed,
+			openChild: func(context.Context) (packetrelay.PacketSender, packetrelay.PacketReceiver, error) {
+				return router.NewAssociation()
+			},
+			NotifyNetworkChanged: func() {
+				for child := range children {
+					if child.NotifyNetworkChanged != nil {
+						child.NotifyNetworkChanged()
+					}
+				}
+			},
+		}, nil
 	}
 }

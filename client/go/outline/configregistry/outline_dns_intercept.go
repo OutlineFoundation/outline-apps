@@ -97,6 +97,6 @@ func wrapTransportPairWithOutlineDNS(sd *Dialer[transport.StreamConn], udp *Pack
 
 	return &TransportPair{
 		&Dialer[transport.StreamConn]{sd.ConnectionProviderInfo, sdForward},
-		&PacketRelay{udp.ConnectionProviderInfo, relayMain, onNetworkChanged},
+		&PacketRelay{ConnectionProviderInfo: udp.ConnectionProviderInfo, PacketRelay: relayMain, NotifyNetworkChanged: onNetworkChanged},
 	}, nil
 }
