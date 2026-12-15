@@ -21,10 +21,13 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
+	"net/netip"
+	"sync/atomic"
 	"time"
 
-	"localhost/client/go/outline/platerrors"
+	"golang.getoutline.org/sdk/network/packetrelay"
 	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/outline/platerrors"
 )
 
 // TODO: make these values configurable by exposing a struct with the connectivity methods.
@@ -114,6 +117,49 @@ func CheckUDPConnectivityWithDNS(client transport.PacketListener, resolverAddr n
 		Code:    platerrors.ProxyServerUDPUnsupported,
 		Message: "UDP connectivity check timed out",
 	}
+}
+
+// CheckUDPRelayConnectivity sends a DNS query through the configured relay.
+// Only a reply from the probe resolver establishes UDP connectivity.
+func CheckUDPRelayConnectivity(relay packetrelay.PacketRelay) error {
+	resolver := netip.AddrPortFrom(netip.MustParseAddr(testDNSServerIP), testDNSServerPort)
+	probe, err := packetrelay.NewTimeoutPacketRelay(relay, udpTimeout)
+	if err != nil {
+		return err
+	}
+	for range udpMaxRetryAttempts {
+		sender, receiver, err := probe.NewAssociation()
+		if err != nil {
+			return platerrors.PlatformError{
+				Code:    platerrors.ProxyServerUDPUnsupported,
+				Message: "failed to open UDP probe association",
+				Cause:   platerrors.ToPlatformError(err),
+			}
+		}
+		reply := dnsProbeReply{resolver: resolver, sender: sender}
+		if err := sender.SendPacket(getDNSRequest(), resolver); err == nil {
+			_ = receiver.ReceivePackets(&reply)
+		}
+		_ = sender.Close()
+		if reply.received.Load() {
+			return nil
+		}
+	}
+	return platerrors.PlatformError{Code: platerrors.ProxyServerUDPUnsupported, Message: "UDP connectivity check timed out"}
+}
+
+type dnsProbeReply struct {
+	resolver netip.AddrPort
+	sender   packetrelay.PacketSender
+	received atomic.Bool
+}
+
+func (r *dnsProbeReply) HandlePacket(p []byte, source netip.AddrPort) error {
+	if len(p) > 0 && source.Addr().Unmap() == r.resolver.Addr() && source.Port() == r.resolver.Port() {
+		r.received.Store(true)
+		return r.sender.Close()
+	}
+	return nil
 }
 
 func getDNSRequest() []byte {

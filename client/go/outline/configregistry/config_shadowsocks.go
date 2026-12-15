@@ -24,9 +24,9 @@ import (
 	"strconv"
 	"strings"
 
-	"localhost/client/go/configyaml"
 	"golang.getoutline.org/sdk/transport"
 	"golang.getoutline.org/sdk/transport/shadowsocks"
+	"localhost/client/go/configyaml"
 )
 
 // ShadowsocksConfig is the format for the Shadowsocks config. It can specify Dialers or PacketListener.
@@ -58,9 +58,13 @@ func NewShadowsocksPacketDialerSubParser(parsePE configyaml.ParseFunc[*Endpoint[
 	}
 }
 
-func NewShadowsocksPacketListenerSubParser(parsePE configyaml.ParseFunc[*Endpoint[net.Conn]]) func(ctx context.Context, input map[string]any) (*PacketListener, error) {
-	return func(ctx context.Context, input map[string]any) (*PacketListener, error) {
-		return parseShadowsocksPacketListener(ctx, input, parsePE)
+func NewShadowsocksPacketRelaySubParser(parsePE configyaml.ParseFunc[*Endpoint[net.Conn]]) func(context.Context, map[string]any) (*PacketRelay, error) {
+	return func(ctx context.Context, input map[string]any) (*PacketRelay, error) {
+		pl, err := parseShadowsocksPacketListener(ctx, input, parsePE)
+		if err != nil {
+			return nil, err
+		}
+		return pl.asRelay()
 	}
 }
 
@@ -93,9 +97,13 @@ func parseShadowsocksTransport(ctx context.Context, config configyaml.ConfigNode
 
 	// For the Shadowsocks transport, the prefix only applies to TCP. To use a prefix with UDP, one needs to
 	// specify it in the PacketListener config explicitly. This is to ensure backwards-compatibility.
+	relay, err := (&PacketListener{ConnectionProviderInfo{ConnTypeTunneled, pe.FirstHop}, pl}).asRelay()
+	if err != nil {
+		return nil, err
+	}
 	return wrapTransportPairWithOutlineDNS(
 		&Dialer[transport.StreamConn]{ConnectionProviderInfo{ConnTypeTunneled, se.FirstHop}, sd.DialStream},
-		&PacketListener{ConnectionProviderInfo{ConnTypeTunneled, pe.FirstHop}, pl},
+		relay,
 	)
 }
 

@@ -20,13 +20,17 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	"localhost/client/go/outline/platerrors"
+	"github.com/stretchr/testify/require"
+	"golang.getoutline.org/sdk/network/dnstruncate"
+	"golang.getoutline.org/sdk/network/packetrelay"
 	"golang.getoutline.org/sdk/transport"
 	"golang.getoutline.org/sdk/transport/shadowsocks"
-	"github.com/stretchr/testify/require"
+	"localhost/client/go/outline/platerrors"
 )
 
 // UDP
@@ -254,3 +258,48 @@ func (c *fakeDuplexConn) SetWriteDeadline(t time.Time) error { return nil }
 func (c *fakeDuplexConn) CloseRead() error { return nil }
 
 func (c *fakeDuplexConn) CloseWrite() error { return nil }
+
+type probeTestRelay struct {
+	packetrelay.PacketRelay
+	replyFrom netip.AddrPort
+	attempts  int
+}
+
+func (r *probeTestRelay) NewAssociation() (packetrelay.PacketSender, packetrelay.PacketReceiver, error) {
+	r.attempts++
+	s, rx, err := r.PacketRelay.NewAssociation()
+	return probeTestSender{s, r.replyFrom}, rx, err
+}
+
+type probeTestSender struct {
+	packetrelay.PacketSender
+	replyFrom netip.AddrPort
+}
+
+func (s probeTestSender) SendPacket(p []byte, _ netip.AddrPort) error {
+	return s.PacketSender.SendPacket(p, s.replyFrom)
+}
+
+func TestUDPRelayProbeChecksSourceAndExpires(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dns, err := dnstruncate.NewPacketRelay()
+		require.NoError(t, err)
+		for _, tc := range []struct {
+			replyFrom    string
+			wantAttempts int
+		}{
+			{"[::ffff:1.1.1.1]:53", 1},
+			{"1.1.1.1:54", udpMaxRetryAttempts},
+			{"1.0.0.1:53", udpMaxRetryAttempts},
+		} {
+			r := &probeTestRelay{PacketRelay: dns, replyFrom: netip.MustParseAddrPort(tc.replyFrom)}
+			err := CheckUDPRelayConnectivity(r)
+			if tc.wantAttempts == 1 {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "UDP connectivity check timed out")
+			}
+			require.Equal(t, tc.wantAttempts, r.attempts)
+		}
+	})
+}

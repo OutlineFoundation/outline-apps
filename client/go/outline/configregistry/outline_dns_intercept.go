@@ -49,7 +49,7 @@ var linkLocalDNS = netip.MustParseAddrPort("169.254.113.53:53")
 //   - If UDP is available, it forwards DNS queries to the specified resolverAddr.
 //   - If UDP is blocked, it sends back a truncated DNS response.
 //     This forces the OS to retry the DNS query over TCP.
-func wrapTransportPairWithOutlineDNS(sd *Dialer[transport.StreamConn], pl *PacketListener) (*TransportPair, error) {
+func wrapTransportPairWithOutlineDNS(sd *Dialer[transport.StreamConn], udp *PacketRelay) (*TransportPair, error) {
 	// Randomly selects a DNS resolver for the VPN session
 	remoteDNS := outlineDNSResolvers[rand.IntN(len(outlineDNSResolvers))]
 
@@ -61,24 +61,19 @@ func wrapTransportPairWithOutlineDNS(sd *Dialer[transport.StreamConn], pl *Packe
 		return sd.Dial(ctx, addr)
 	}
 
-	baseListener, err := packetrelay.NewPacketRelayFromPacketListener(pl.PacketListener, 30*time.Second)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create base PacketRelay: %w", err)
-	}
-	// Forward relay: intercept DNS at link-local address, forward to remote resolver.
-	// DNS gets a shorter 5s timeout on its own independent listener.
-	dnsListener, err := packetrelay.NewPacketRelayFromPacketListener(pl.PacketListener, 5*time.Second)
+	// Intercepted DNS queries use their own short-lived associations.
+	dnsRelay, err := packetrelay.NewTimeoutPacketRelay(udp, 5*time.Second)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create DNS PacketRelay: %w", err)
 	}
-	relayForward := dnsintercept.NewInterceptDNSPacketRelay(dnsListener, baseListener, linkLocalDNS, remoteDNS)
+	relayForward := dnsintercept.NewInterceptDNSPacketRelay(dnsRelay, udp, linkLocalDNS, remoteDNS)
 	// Truncate relay: intercept DNS at link-local address, return truncated response (forces TCP retry).
-	// Non-DNS traffic passes through to baseListener.
+	// Non-DNS traffic passes through to the configured relay.
 	dnsTruncRelay, err := dnstruncate.NewPacketRelay()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create DNS truncate relay: %w", err)
 	}
-	relayTrunc := dnsintercept.NewInterceptDNSPacketRelay(dnsTruncRelay, baseListener, linkLocalDNS, remoteDNS)
+	relayTrunc := dnsintercept.NewInterceptDNSPacketRelay(dnsTruncRelay, udp, linkLocalDNS, remoteDNS)
 	// Delegate relay starts with truncate (UDP unverified), switches to forward when UDP is healthy.
 	relayMain, err := packetrelay.NewDelegatePacketRelay(relayTrunc)
 	if err != nil {
@@ -86,8 +81,11 @@ func wrapTransportPairWithOutlineDNS(sd *Dialer[transport.StreamConn], pl *Packe
 	}
 
 	onNetworkChanged := func() {
+		if udp.NotifyNetworkChanged != nil {
+			udp.NotifyNetworkChanged()
+		}
 		go func() {
-			if err := connectivity.CheckUDPConnectivity(pl); err == nil {
+			if err := connectivity.CheckUDPRelayConnectivity(udp); err == nil {
 				slog.Info("remote device UDP is healthy")
 				relayMain.SetRelay(relayForward)
 			} else {
@@ -99,6 +97,6 @@ func wrapTransportPairWithOutlineDNS(sd *Dialer[transport.StreamConn], pl *Packe
 
 	return &TransportPair{
 		&Dialer[transport.StreamConn]{sd.ConnectionProviderInfo, sdForward},
-		&PacketRelay{pl.ConnectionProviderInfo, relayMain, onNetworkChanged},
+		&PacketRelay{udp.ConnectionProviderInfo, relayMain, onNetworkChanged},
 	}, nil
 }

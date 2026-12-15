@@ -17,6 +17,7 @@ package configregistry
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"golang.getoutline.org/sdk/network/packetrelay"
 	"golang.getoutline.org/sdk/transport"
@@ -104,6 +105,16 @@ type PacketListener struct {
 	transport.PacketListener
 }
 
+const udpIdleTimeout = 30 * time.Second
+
+func (p *PacketListener) asRelay() (*PacketRelay, error) {
+	relay, err := packetrelay.NewPacketRelayFromPacketListener(p.PacketListener, udpIdleTimeout)
+	if err != nil {
+		return nil, err
+	}
+	return &PacketRelay{ConnectionProviderInfo: p.ConnectionProviderInfo, PacketRelay: relay}, nil
+}
+
 // PacketRelay is a [packetrelay.PacketRelay] with embedded ConnectionProviderInfo.
 type PacketRelay struct {
 	ConnectionProviderInfo
@@ -131,7 +142,7 @@ type Endpoint[ConnType any] struct {
 	Connect ConnectFunc[ConnType]
 }
 
-// TransportPair provides a StreamDialer and PacketListener, to use as the transport in a Tun2Socks VPN.
+// TransportPair provides a StreamDialer and PacketRelay, to use as the transport in a Tun2Socks VPN.
 type TransportPair struct {
 	StreamDialer *Dialer[transport.StreamConn]
 	PacketRelay  *PacketRelay

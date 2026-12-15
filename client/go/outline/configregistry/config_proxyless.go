@@ -67,5 +67,9 @@ func parseProxylessTransportPair(ctx context.Context, configMap map[string]any, 
 		Dial:                   fragSD.DialStream,
 	}
 
-	return wrapTransportPairWithOutlineDNS(sd, pl)
+	relay, err := pl.asRelay()
+	if err != nil {
+		return nil, err
+	}
+	return wrapTransportPairWithOutlineDNS(sd, relay)
 }
