@@ -29,29 +29,8 @@ import (
 	"golang.getoutline.org/sdk/network/dnstruncate"
 	"golang.getoutline.org/sdk/network/packetrelay"
 	"golang.getoutline.org/sdk/transport"
-	"golang.getoutline.org/sdk/transport/shadowsocks"
 	"localhost/client/go/outline/platerrors"
 )
-
-// UDP
-
-func TestCheckUDPConnectivityWithDNS_Success(t *testing.T) {
-	t.Parallel()
-	client := &fakeSSClient{}
-	err := CheckUDPConnectivityWithDNS(client, &net.UDPAddr{})
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-}
-
-func TestCheckUDPConnectivityWithDNS_Fail(t *testing.T) {
-	t.Parallel()
-	client := &fakeSSClient{failUDP: true}
-	err := CheckUDPConnectivityWithDNS(client, &net.UDPAddr{})
-	if err == nil {
-		t.Fail()
-	}
-}
 
 // TCP
 
@@ -181,11 +160,10 @@ func TestCheckTCPConnectivityWithHTTP_FailAuthentication(t *testing.T) {
 
 // Helpers
 
-// Fake shadowsocks.Client that can be configured to return failing UDP and TCP connections.
+// fakeSSClient simulates TCP dial and authentication failures.
 type fakeSSClient struct {
 	failReachability   bool
 	failAuthentication bool
-	failUDP            bool
 }
 
 func (c *fakeSSClient) DialStream(_ context.Context, raddr string) (transport.StreamConn, error) {
@@ -194,36 +172,6 @@ func (c *fakeSSClient) DialStream(_ context.Context, raddr string) (transport.St
 		return nil, &net.OpError{Err: errors.New("unreachable fakeSSClient")}
 	}
 	return &fakeDuplexConn{failRead: c.failAuthentication}, nil
-}
-func (c *fakeSSClient) ListenPacket(_ context.Context) (net.PacketConn, error) {
-	conn, err := net.ListenPacket("udp", "")
-	if err != nil {
-		return nil, err
-	}
-	// The UDP check should fail if any of the failure conditions are true since it is a superset of the others.
-	failRead := c.failAuthentication || c.failUDP || c.failReachability
-	return &fakePacketConn{PacketConn: conn, failRead: failRead}, nil
-}
-func (c *fakeSSClient) SetTCPSaltGenerator(salter shadowsocks.SaltGenerator) {
-}
-
-// Fake PacketConn that fails `ReadFrom` calls when `failRead` is true.
-type fakePacketConn struct {
-	net.PacketConn
-	addr     net.Addr
-	failRead bool
-}
-
-func (c *fakePacketConn) WriteTo(b []byte, addr net.Addr) (int, error) {
-	c.addr = addr
-	return len(b), nil // Write always succeeds
-}
-
-func (c *fakePacketConn) ReadFrom(b []byte) (int, net.Addr, error) {
-	if c.failRead {
-		return 0, c.addr, errors.New("Fake read error")
-	}
-	return len(b), c.addr, nil
 }
 
 // Fake DuplexConn that fails `Read` calls when `failRead` is true.
@@ -258,6 +206,8 @@ func (c *fakeDuplexConn) SetWriteDeadline(t time.Time) error { return nil }
 func (c *fakeDuplexConn) CloseRead() error { return nil }
 
 func (c *fakeDuplexConn) CloseWrite() error { return nil }
+
+// UDP
 
 type probeTestRelay struct {
 	packetrelay.PacketRelay
