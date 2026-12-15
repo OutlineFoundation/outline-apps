@@ -83,7 +83,7 @@ func NewDefaultTransportProvider(directSD transport.StreamDialer, directPD trans
 		if directPL == nil {
 			return nil, fmt.Errorf("direct packet listener not available: %w", errors.ErrUnsupported)
 		}
-		return (&PacketListener{ConnectionProviderInfo{ConnType: ConnTypeDirect}, directPL}).asRelay()
+		return newListenerRelay(directPL, ConnectionProviderInfo{ConnType: ConnTypeDirect})
 	})
 	packetRelays := newTypeParser(func(ctx context.Context, input configyaml.ConfigNode) (*PacketRelay, error) {
 		switch input.(type) {

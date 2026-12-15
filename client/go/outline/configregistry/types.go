@@ -17,7 +17,6 @@ package configregistry
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	"golang.getoutline.org/sdk/network/packetrelay"
 	"golang.getoutline.org/sdk/transport"
@@ -103,16 +102,6 @@ type ConnectionProviderInfo struct {
 type PacketListener struct {
 	ConnectionProviderInfo
 	transport.PacketListener
-}
-
-const udpIdleTimeout = 30 * time.Second
-
-func (p *PacketListener) asRelay() (*PacketRelay, error) {
-	relay, err := packetrelay.NewPacketRelayFromPacketListener(p.PacketListener, udpIdleTimeout)
-	if err != nil {
-		return nil, err
-	}
-	return &PacketRelay{ConnectionProviderInfo: p.ConnectionProviderInfo, PacketRelay: relay}, nil
 }
 
 // PacketRelay is a [packetrelay.PacketRelay] with embedded ConnectionProviderInfo.

@@ -64,7 +64,7 @@ func NewShadowsocksPacketRelaySubParser(parsePE configyaml.ParseFunc[*Endpoint[n
 		if err != nil {
 			return nil, err
 		}
-		return pl.asRelay()
+		return newListenerRelay(pl.PacketListener, pl.ConnectionProviderInfo)
 	}
 }
 
@@ -97,7 +97,7 @@ func parseShadowsocksTransport(ctx context.Context, config configyaml.ConfigNode
 
 	// For the Shadowsocks transport, the prefix only applies to TCP. To use a prefix with UDP, one needs to
 	// specify it in the PacketListener config explicitly. This is to ensure backwards-compatibility.
-	relay, err := (&PacketListener{ConnectionProviderInfo{ConnTypeTunneled, pe.FirstHop}, pl}).asRelay()
+	relay, err := newListenerRelay(pl, ConnectionProviderInfo{ConnTypeTunneled, pe.FirstHop})
 	if err != nil {
 		return nil, err
 	}
