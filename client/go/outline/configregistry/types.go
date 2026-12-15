@@ -36,6 +36,38 @@ const (
 	ConnTypeBlocked
 )
 
+// ConnTypeSummary tracks how allowed traffic connects. Its zero value is blocked.
+type ConnTypeSummary struct {
+	hasTunneled bool
+	hasDirect   bool
+}
+
+// Add includes the traffic allowed by t in the summary.
+func (s *ConnTypeSummary) Add(t ConnType) {
+	switch t {
+	case ConnTypeDirect:
+		s.hasDirect = true
+	case ConnTypeTunneled:
+		s.hasTunneled = true
+	case ConnTypePartial:
+		s.hasDirect, s.hasTunneled = true, true
+	}
+}
+
+// ConnType reports the combined connection type.
+func (s ConnTypeSummary) ConnType() ConnType {
+	switch {
+	case !s.hasTunneled && !s.hasDirect:
+		return ConnTypeBlocked
+	case !s.hasTunneled:
+		return ConnTypeDirect
+	case !s.hasDirect:
+		return ConnTypeTunneled
+	default:
+		return ConnTypePartial
+	}
+}
+
 // This is the format used for sending ConnType between go and typescript
 // Keep this in sync with
 // client/web/app/outline_server_repository/config.ts#ConnectionType
