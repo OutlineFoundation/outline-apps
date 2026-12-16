@@ -10,6 +10,11 @@ use GitHub pull requests for this purpose. Consult
 [GitHub Help](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-pull-requests)
 for more information on using pull requests.
 
+In your pull request description, give reviewers just enough context to
+understand the change and why it matters. Point to the part that deserves the
+closest look and say what to look for there. Leave the file-by-file details in
+the diff.
+
 ## Testing your changes
 
 Changes should come with tests. When you fix a bug or add a feature, add or
