@@ -16,7 +16,6 @@
 
 import {LitElement, html, css, nothing} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
-import {classMap} from 'lit/directives/class-map.js';
 import {ifDefined} from 'lit/directives/if-defined.js';
 import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 
@@ -45,13 +44,14 @@ export class ServerMetricsBandwidthRow extends LitElement {
   @property({type: Array})
   locations: Array<ServerMetricsBandwidthLocation>;
 
-  @property({type: Boolean, reflect: true})
-  get bandwidthLimitWarning() {
-    if (this.dataLimitBytes === 0) {
-      return false;
-    }
+  // Computed in willUpdate() rather than with a getter: Lit doesn't track or
+  // reflect a getter's value when it changes, so the attribute never updated.
+  @property({type: Boolean, reflect: true}) bandwidthLimitWarning = false;
 
-    return this.bandwidthPercentage >= this.dataLimitThreshold;
+  willUpdate() {
+    this.bandwidthLimitWarning =
+      this.dataLimitBytes !== 0 &&
+      this.bandwidthPercentage >= this.dataLimitThreshold;
   }
 
   get bandwidthPercentage() {
@@ -160,8 +160,7 @@ export class ServerMetricsBandwidthRow extends LitElement {
       font-size: var(--server-metrics-bandwidth-row-value-font-size);
     }
 
-    :host([bandwidthLimitWarning]) .bandwidth-percentage,
-    .bandwidth-limit-warning .bandwidth-percentage {
+    :host([bandwidthLimitWarning]) .bandwidth-percentage {
       color: var(--server-metrics-bandwidth-row-meter-warning-color);
     }
 
@@ -209,18 +208,15 @@ export class ServerMetricsBandwidthRow extends LitElement {
       );
     }
 
-    :host([bandwidthLimitWarning]) progress[value]::-webkit-progress-value,
-    .bandwidth-limit-warning progress[value]::-webkit-progress-value {
+    :host([bandwidthLimitWarning]) progress[value]::-webkit-progress-value {
       background: var(--server-metrics-bandwidth-row-meter-warning-color);
     }
 
-    :host([bandwidthLimitWarning]) .bandwidth-progress-container,
-    .bandwidth-limit-warning .bandwidth-progress-container {
+    :host([bandwidthLimitWarning]) .bandwidth-progress-container {
       padding: 0;
     }
 
-    :host([bandwidthLimitWarning]) .bandwidth-progress-container icon-tooltip,
-    .bandwidth-limit-warning .bandwidth-progress-container icon-tooltip {
+    :host([bandwidthLimitWarning]) .bandwidth-progress-container icon-tooltip {
       display: block;
     }
 
@@ -311,13 +307,7 @@ export class ServerMetricsBandwidthRow extends LitElement {
           '</i>'
         )}
       >
-        <!-- TODO(#2400): debug why the reflected property doesn't work in electron -->
-        <div
-          class=${classMap({
-            'bandwidth-limit-warning': this.bandwidthLimitWarning,
-            'main-container': true,
-          })}
-        >
+        <div class="main-container">
           <div class="title-and-bandwidth-container">
             <div class="title-container">
               <mwc-icon>data_usage</mwc-icon>
