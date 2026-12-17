@@ -246,8 +246,13 @@ export class App {
       try {
         await config.parseAccessKey(accessKey);
         return true;
-      } catch {
-        return false;
+      } catch (e) {
+        if (e instanceof errors.InvalidServiceConfiguration) {
+          return false;
+        }
+        // The key could not be checked at all; let the dialog report why.
+        console.error('Failed to validate access key:', e);
+        throw e;
       }
     };
     if (!this.arePrivacyTermsAcked()) {

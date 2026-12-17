@@ -30,6 +30,7 @@ $driverArch = if ($machine -eq 'Arm64') { 'arm64' } else { 'amd64' }
 $devcon = "./third_party/tap-windows6/bin/$driverArch/devcon.exe"
 $existing = @(Get-NetAdapter -IncludeHidden | ForEach-Object InterfaceGuid)
 $testAdapter = $null
+$nrptRule = $null
 try {
     & $devcon install "$env:windir/INF/netloop.inf" '*MSLOOP'
     if ($LASTEXITCODE -ne 0) { throw 'Could not install the Microsoft loopback adapter' }
@@ -51,7 +52,16 @@ try {
     Set-DnsClientServerAddress -InterfaceIndex $index -ServerAddresses $env:OUTLINE_TEST_DNS_IP
     & $dnsTest '-test.v' '-test.timeout=1m'
     if ($LASTEXITCODE -ne 0) { throw 'Windows DNS tests failed' }
+    # Windows rejects an interface-scoped query for a name under an NRPT rule.
+    # The lookup must fall back to the rule's server, which is the same fixture.
+    $env:OUTLINE_TEST_DNS_ZONE = "outline-$([guid]::NewGuid().ToString('N')).test"
+    $nrptRule = Add-DnsClientNrptRule -Namespace ".$env:OUTLINE_TEST_DNS_ZONE" -NameServers $env:OUTLINE_TEST_DNS_IP -PassThru
+    & $dnsTest '-test.v' '-test.timeout=1m' '-test.run=^TestInterfaceDNSOverTCP$'
+    if ($LASTEXITCODE -ne 0) { throw 'Windows DNS tests failed under an NRPT rule' }
 } finally {
+    if ($nrptRule) {
+        Remove-DnsClientNrptRule -Name $nrptRule.Name -Force
+    }
     if ($testAdapter) {
         & $devcon remove "@$($testAdapter.PnPDeviceID)"
         if ($LASTEXITCODE -ne 0) { throw 'Could not remove the test adapter' }

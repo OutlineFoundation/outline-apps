@@ -28,8 +28,7 @@ import (
 	"syscall"
 	"time"
 
-	_ "github.com/eycorsican/go-tun2socks/common/log/simple" // Register a simple logger.
-	"github.com/eycorsican/go-tun2socks/tun"
+	"github.com/OutlineFoundation/go-tun2socks/tun"
 	"localhost/client/go/outline"
 	"localhost/client/go/outline/configregistry"
 	"localhost/client/go/outline/connectivity"
@@ -67,8 +66,7 @@ var args struct {
 
 	adapterIndex *int
 
-	keyID        *string
-	clientConfig *string
+	keyID *string
 
 	logLevel          *string
 	checkConnectivity *bool
@@ -79,6 +77,9 @@ var args struct {
 var version string // Populated at build time through `-X main.version=...`
 
 // By default, this app sets up a local network stack to handle requests from a tun device.
+//
+// The client config, a UTF8-encoded JSON object, is read from standard input. Large configs don't
+// fit on the command line, which Windows limits to 32,767 characters.
 //
 // If the app runs successfully, it exits with code 0.
 // If there's an error, it exits with code 1 and prints a detailed error message in JSON format to stderr.
@@ -103,9 +104,8 @@ func main() {
 
 	// Proxy client config
 	args.keyID = flag.String("keyID", "", "The ID of the key being used")
-	args.clientConfig = flag.String("client", "", "A JSON object containing the client config, UTF8-encoded")
 
-	// Check connectivity of clientConfig and exit
+	// Check connectivity of the client config and exit
 	args.checkConnectivity = flag.Bool("checkConnectivity", false, "Check the proxy TCP and UDP connectivity and exit.")
 
 	// Misc
@@ -121,7 +121,15 @@ func main() {
 
 	setLogLevel(*args.logLevel)
 
-	if len(*args.clientConfig) == 0 {
+	clientConfigText, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		printErrorAndExit(platerrors.PlatformError{
+			Code:    platerrors.InvalidConfig,
+			Message: "failed to read client config",
+			Cause:   platerrors.ToPlatformError(err),
+		}, exitCodeFailure)
+	}
+	if len(clientConfigText) == 0 {
 		printErrorAndExit(platerrors.PlatformError{Code: platerrors.InvalidConfig, Message: "client config missing"}, exitCodeFailure)
 	}
 
@@ -134,7 +142,7 @@ func main() {
 		}
 		clientConfig.TransportParser = configregistry.NewDefaultTransportProvider(tcp, udp, udpListener)
 	}
-	result := clientConfig.New(*args.keyID, *args.clientConfig)
+	result := clientConfig.New(*args.keyID, string(clientConfigText))
 	if result.Error != nil {
 		printErrorAndExit(result.Error, exitCodeFailure)
 	}

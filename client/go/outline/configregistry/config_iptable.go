@@ -20,9 +20,9 @@ import (
 	"fmt"
 	"net/netip"
 
+	"golang.getoutline.org/sdk/transport"
 	"localhost/client/go/configyaml"
 	"localhost/client/go/outline/iptable"
-	"golang.getoutline.org/sdk/transport"
 )
 
 type ipTableRootConfig struct {
@@ -49,10 +49,7 @@ func parseIPTableStreamDialer(
 		return nil, errors.New("iptable config 'table' must not be empty for stream dialer")
 	}
 
-	allConnTunnelled := true
-	allConnDirect := true
-	allConnBlocked := true
-
+	var summary ConnTypeSummary
 	dialerTable := iptable.NewIPTable[transport.StreamDialer]()
 	for i, entryCfg := range rootCfg.Table {
 		if entryCfg.Dialer == nil {
@@ -63,16 +60,6 @@ func parseIPTableStreamDialer(
 
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse nested stream dialer for table entry %d: %w", i, err)
-		}
-
-		if parsedSubDialer.ConnType != ConnTypeBlocked {
-			allConnBlocked = false
-			if parsedSubDialer.ConnType != ConnTypeTunneled {
-				allConnTunnelled = false
-			}
-			if parsedSubDialer.ConnType != ConnTypeDirect {
-				allConnDirect = false
-			}
 		}
 
 		ipsDialer := transport.FuncStreamDialer(parsedSubDialer.Dial)
@@ -91,6 +78,7 @@ func parseIPTableStreamDialer(
 			}
 
 			dialerTable.AddPrefix(currentPrefix, ipsDialer)
+			summary.Add(parsedSubDialer.ConnType)
 		}
 	}
 
@@ -103,16 +91,7 @@ func parseIPTableStreamDialer(
 			return nil, fmt.Errorf("failed to parse nested stream dialer fallback: %w", err)
 		}
 
-		if parsedFallbackDialer.ConnType != ConnTypeBlocked {
-			allConnBlocked = false
-			if parsedFallbackDialer.ConnType != ConnTypeTunneled {
-				allConnTunnelled = false
-			}
-			if parsedFallbackDialer.ConnType != ConnTypeDirect {
-				allConnDirect = false
-			}
-		}
-
+		summary.Add(parsedFallbackDialer.ConnType)
 		fallbackDialer = transport.FuncStreamDialer(parsedFallbackDialer.Dial)
 	}
 
@@ -122,24 +101,10 @@ func parseIPTableStreamDialer(
 		return nil, fmt.Errorf("failed to create IPTableStreamDialer: %w", err)
 	}
 
-	var connType ConnType
-	if allConnBlocked {
-		connType = ConnTypeBlocked
-	} else if allConnDirect && allConnTunnelled {
-		// These should never happen because we require len(rootCfg.Table) != 0
-		return nil, fmt.Errorf("allConnDirect, allConnTunnelled cannot all be true")
-	} else if allConnTunnelled {
-		connType = ConnTypeTunneled
-	} else if allConnDirect {
-		connType = ConnTypeDirect
-	} else {
-		connType = ConnTypePartial
-	}
-
 	return &Dialer[transport.StreamConn]{
 		Dial: dialer.DialStream,
 		ConnectionProviderInfo: ConnectionProviderInfo{
-			ConnType: connType,
+			ConnType: summary.ConnType(),
 		},
 	}, nil
 }

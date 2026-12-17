@@ -64,6 +64,17 @@ foreach ($name in 'Outline.exe', 'OutlineService.exe', 'smartdnsblock.exe', "$ba
     }
 }
 
+# Check synthetic unaligned nodes and real adapter enumeration without creating WFP filters.
+$helper = Start-Process -FilePath (Join-Path $installDir 'smartdnsblock.exe') -ArgumentList '--check-adapters' -PassThru -NoNewWindow
+$null = $helper.Handle
+if (!$helper.WaitForExit(30000)) {
+    $helper.Kill()
+    throw 'smartdnsblock adapter checks timed out'
+}
+if ($null -eq $helper.ExitCode -or $helper.ExitCode -ne 0) {
+    throw "smartdnsblock adapter checks failed with code $($helper.ExitCode)"
+}
+
 & "$PSScriptRoot/tests/test_endpoint_dns.ps1" -GoArch $goArch -TestDirectory $ArtifactDirectory
 
 # A read-only connection checks the service listener without sending a routing request.
@@ -74,3 +85,10 @@ try {
 } finally {
     $pipe.Dispose()
 }
+
+# Exercise the gateway scanner with a synthetic route table and the VPN disconnected.
+Add-Type -Path @(
+    "$PSScriptRoot/OutlineService/OutlineService/Ipv4RoutingTable.cs"
+    "$PSScriptRoot/tests/GatewayRoutesTest.cs"
+)
+[GatewayRoutesTest]::Run()

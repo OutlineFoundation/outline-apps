@@ -19,10 +19,11 @@
 
 set -eux
 
-# Grant specific capabilities so Outline can run without root permisssion
-#   - cap_net_admin: configure network interfaces, set up routing tables, etc.
-#   - cap_dac_override: modify network configuration files owned by root
-/usr/sbin/setcap cap_net_admin,cap_dac_override+eip /opt/Outline/Outline
+# The application process creates its TUN interface and marks proxy sockets, so
+# it still requires CAP_NET_ADMIN until those operations move to a privileged
+# helper. NetworkManager performs the remaining network configuration; the
+# application does not need CAP_DAC_OVERRIDE.
+/usr/sbin/setcap cap_net_admin=ep /opt/Outline/Outline
 
 # From electron's hint:
 #   > The SUID sandbox helper binary was found, but is not configured correctly.

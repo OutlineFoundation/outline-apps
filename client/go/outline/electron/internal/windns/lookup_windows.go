@@ -69,6 +69,17 @@ func LookupIPv4(ctx context.Context, interfaceIndex uint32, host string) ([]neti
 	if interfaceIndex == 0 {
 		return nil, errors.New("a gateway interface is required for endpoint DNS")
 	}
+	ips, err := queryIPv4(ctx, interfaceIndex, host)
+	// Windows rejects an interface for names that a Name Resolution Policy Table
+	// (NRPT) rule covers. Let the rule pick its DNS servers and their route.
+	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+		return queryIPv4(ctx, 0, host)
+	}
+	return ips, err
+}
+
+// queryIPv4 runs one DnsQueryEx query. Interface 0 lets Windows choose.
+func queryIPv4(ctx context.Context, interfaceIndex uint32, host string) ([]netip.Addr, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -123,12 +134,16 @@ func LookupIPv4(ctx context.Context, interfaceIndex uint32, host string) ([]neti
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	where := fmt.Sprintf("on interface %d", interfaceIndex)
+	if interfaceIndex == 0 {
+		where = "with the NRPT rule"
+	}
 	if status != 0 {
-		return nil, fmt.Errorf("resolve %q on interface %d: %w", host, interfaceIndex, syscall.Errno(status))
+		return nil, fmt.Errorf("resolve %q %s: %w", host, where, syscall.Errno(status))
 	}
 	ips := ipv4Answers(result.records)
 	if len(ips) == 0 {
-		return nil, fmt.Errorf("resolve %q on interface %d: %w", host, interfaceIndex, windows.DNS_INFO_NO_RECORDS)
+		return nil, fmt.Errorf("resolve %q %s: %w", host, where, windows.DNS_INFO_NO_RECORDS)
 	}
 	return ips, nil
 }

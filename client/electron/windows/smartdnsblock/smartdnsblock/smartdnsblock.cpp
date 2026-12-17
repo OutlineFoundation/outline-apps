@@ -15,6 +15,8 @@
 // If this doesn't come first, there will be compile errors.
 #include <winsock2.h>
 
+#include <cstddef>
+#include <cstring>
 #include <iostream>
 
 #include <iphlpapi.h>
@@ -43,7 +45,55 @@ UINT64 MAX_TRIES = 2;
 UINT64 LOWER_FILTER_WEIGHT = 10;
 UINT64 HIGHER_FILTER_WEIGHT = 20;
 
+// On 32-bit Windows, GetAdaptersAddresses can return nodes aligned to four bytes
+// even when the compiler requires eight-byte alignment for IP_ADAPTER_ADDRESSES.
+template <typename T>
+T ReadAdapterField(const unsigned char* address, size_t offset) {
+  T value;
+  memcpy(&value, address + offset, sizeof(value));
+  return value;
+}
+
+bool FindAdapterIndex(const void* adapters, PCWSTR name, UINT32* index) {
+  auto address = static_cast<const unsigned char*>(adapters);
+  while (address) {
+    auto friendlyName = ReadAdapterField<PCWSTR>(
+        address, offsetof(IP_ADAPTER_ADDRESSES, FriendlyName));
+    if (friendlyName && wcscmp(name, friendlyName) == 0) {
+      *index = ReadAdapterField<ULONG>(
+          address, offsetof(IP_ADAPTER_ADDRESSES, IfIndex));
+      return true;
+    }
+    address = reinterpret_cast<const unsigned char*>(
+        ReadAdapterField<PIP_ADAPTER_ADDRESSES>(
+            address, offsetof(IP_ADAPTER_ADDRESSES, Next)));
+  }
+  return false;
+}
+
+bool TestAdapterLookup() {
+  alignas(IP_ADAPTER_ADDRESSES) unsigned char storage[2 * sizeof(IP_ADAPTER_ADDRESSES) + 8] = {};
+  auto first = storage + 4;
+  auto second = first + sizeof(IP_ADAPTER_ADDRESSES);
+  auto next = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(second);
+  PCWSTR firstName = L"other";
+  PCWSTR secondName = TAP_DEVICE_NAME;
+  ULONG expectedIndex = 42;
+  memcpy(first + offsetof(IP_ADAPTER_ADDRESSES, Next), &next, sizeof(next));
+  memcpy(first + offsetof(IP_ADAPTER_ADDRESSES, FriendlyName), &firstName, sizeof(firstName));
+  memcpy(second + offsetof(IP_ADAPTER_ADDRESSES, FriendlyName), &secondName, sizeof(secondName));
+  memcpy(second + offsetof(IP_ADAPTER_ADDRESSES, IfIndex), &expectedIndex, sizeof(expectedIndex));
+  UINT32 index = 0;
+  return FindAdapterIndex(first, TAP_DEVICE_NAME, &index) && index == expectedIndex &&
+         !FindAdapterIndex(first, L"missing", &index);
+}
+
 int main(int argc, char **argv) {
+  bool checkAdapters = argc == 2 && strcmp(argv[1], "--check-adapters") == 0;
+  if (checkAdapters && !TestAdapterLookup()) {
+    wcerr << "synthetic adapter lookup failed" << endl;
+    return 1;
+  }
   // Lookup the interface index of outline-tap0.
   PIP_ADAPTER_ADDRESSES adaptersAddresses = NULL;
 
@@ -51,6 +101,10 @@ int main(int argc, char **argv) {
   DWORD result = 0;
   do {
     adaptersAddresses = (IP_ADAPTER_ADDRESSES*)malloc(GET_ADAPTERS_ADDRESSES_BUFFER_SIZE);
+    if (!adaptersAddresses) {
+      wcerr << "could not allocate network device list" << endl;
+      return 1;
+    }
 
     // Required value will be told to GET_ADAPTERS_ADDRESSES_BUFFER_SIZE
     // if GetAdaptersAddresses() returns ERROR_BUFFER_OVERFLOW:
@@ -72,18 +126,21 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  UINT32 interfaceIndex;
-  PIP_ADAPTER_ADDRESSES adapterAddress = adaptersAddresses;
-  while (adapterAddress && wcscmp(TAP_DEVICE_NAME, adapterAddress->FriendlyName) != 0) {
-    adapterAddress = adapterAddress->Next;
+  UINT32 interfaceIndex = 0;
+  if (checkAdapters) {
+    // Visit every real node without installing WFP filters or requiring a TAP adapter.
+    FindAdapterIndex(adaptersAddresses, L"", &interfaceIndex);
+    free(adaptersAddresses);
+    wcout << "adapter lookup checks passed" << endl;
+    return 0;
   }
-
-  if (!adapterAddress) {
+  bool found = FindAdapterIndex(adaptersAddresses, TAP_DEVICE_NAME, &interfaceIndex);
+  free(adaptersAddresses);
+  if (!found) {
     wcerr << "could not find " << TAP_DEVICE_NAME << endl;
     return 1;
   }
 
-  interfaceIndex = adapterAddress->IfIndex;
   wcout << "found " << TAP_DEVICE_NAME << " at index " << interfaceIndex << endl;
 
   // Connect to the filtering engine. By using a dynamic session, all of our changes are
