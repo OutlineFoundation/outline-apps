@@ -18,6 +18,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -39,7 +40,6 @@ import androidx.annotation.Nullable;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -592,19 +592,13 @@ public class VpnTunnelService extends VpnService {
   /** Returns a notification builder with the provided server name. */
   @NonNull
   private Notification.Builder getNotificationBuilder(final String serverName) throws Exception {
-    // HACK: tapping the notification opens whatever the host app's launcher activity is, because
-    // this library has no way to know the app's activity class. The Cordova and Capacitor apps
-    // name it differently (org.outline.android.client.MainActivity vs.
-    // org.outline.client.MainActivity), and the app cannot hand it to the service either: the
-    // service also runs without the app, when started at boot, by always-on VPN, or from the
-    // Quick Settings tile. Resolving the launcher activity through the PackageManager works for
-    // both apps, but it only holds as long as the activity the notification should open is the
-    // app's launcher activity.
-    // TODO: once the Cordova app is deleted, drop this and open org.outline.client.MainActivity
-    // directly.
-    Intent launchIntent = Objects.requireNonNull(
-        getPackageManager().getLaunchIntentForPackage(getPackageName()),
-        "no launcher activity");
+    // Tapping the notification opens the app's main activity. The service names it itself (the
+    // app cannot hand it over: the service also runs without the app, when started at boot, by
+    // always-on VPN, or from the Quick Settings tile), and it is started outside of any activity,
+    // so it needs FLAG_ACTIVITY_NEW_TASK.
+    Intent launchIntent = Intent.makeMainActivity(
+        new ComponentName(getPackageName(), "org.outline.client.MainActivity"));
+    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     PendingIntent mainActivityIntent = PendingIntent.getActivity(
         this, 0, launchIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
