@@ -93,3 +93,16 @@ For the Windows client:
 ```sh
 npx asar list 'output/client/electron/build/windows-386-debug/installer/win-ia32-unpacked/resources/app.asar'
 ```
+
+## Electron fuses
+
+The Electron Builder configuration hardens packaged Client binaries by disabling
+Node-specific entry points that the application does not use. In particular,
+packaged builds ignore `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS`, Node inspector
+arguments, and `SIGUSR1` inspector activation. They also load application code
+only from `app.asar`.
+
+The Client currently loads its web application over `file://`, so it retains
+Electron's file-protocol privileges. Revisit the
+`grantFileProtocolExtraPrivileges` fuse if the Client moves to a custom
+protocol.

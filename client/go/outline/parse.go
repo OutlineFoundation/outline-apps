@@ -47,8 +47,8 @@ type ProviderTunnelConfig struct {
 
 // firstHopAndTunnelConfigJSON must match FirstHopAndTunnelConfigJson in configregistry.ts.
 type firstHopAndTunnelConfigJSON struct {
-	Client         string          `json:"client"`
-	FirstHop       string          `json:"firstHop"`
+	Client         string                  `json:"client"`
+	FirstHop       string                  `json:"firstHop"`
 	ConnectionType configregistry.ConnType `json:"connectionType"`
 }
 
@@ -58,21 +58,10 @@ func hasKey[K comparable, V any](m map[K]V, key K) bool {
 }
 
 func combinedConnectionType(streamConnType, packetConnType configregistry.ConnType) configregistry.ConnType {
-	// When one connection is blocked is always the other connection type
-	if streamConnType == configregistry.ConnTypeBlocked {
-		return packetConnType
-	}
-	if packetConnType == configregistry.ConnTypeBlocked {
-		return streamConnType
-	}
-
-	// Matching connection type
-	if streamConnType == packetConnType {
-		return streamConnType
-	}
-
-	// Connections are non-matching and not blocked
-	return configregistry.ConnTypePartial
+	var summary configregistry.ConnTypeSummary
+	summary.Add(streamConnType)
+	summary.Add(packetConnType)
+	return summary.ConnType()
 }
 
 func doParseTunnelConfig(input string) *InvokeMethodResult {

@@ -16,6 +16,12 @@
     "!output/client/electron/build"
   ],
   "afterPack": "client/electron/hooks/after_pack.cjs",
+  "electronFuses": {
+    "runAsNode": false,
+    "enableNodeOptionsEnvironmentVariable": false,
+    "enableNodeCliInspectArguments": false,
+    "onlyLoadAppFromAsar": true
+  },
   "deb": {
     "depends": [
       "libnotify4",
@@ -42,6 +48,9 @@
       "signingHashAlgorithms": [
         "sha256"
       ]
-    }
+    },
+    "signExts": [
+      ".dll"
+    ]
   }
 }
