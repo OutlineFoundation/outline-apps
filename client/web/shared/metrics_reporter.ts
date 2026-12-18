@@ -85,8 +85,6 @@ export const ALLOWED_ATTRIBUTES: ReadonlySet<string> = new Set([
   'os.major',
   'app.version',
   'key.kind',
-  'transport',
-  'transport.fallback',
   'first.report',
   'days.since.last',
   'result',

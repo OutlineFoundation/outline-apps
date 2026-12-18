@@ -90,12 +90,6 @@ export function isOutlineAccessKey(url: string): boolean {
 
 const DEFAULT_SERVER_CONNECTION_STATUS_CHANGE_TIMEOUT = 600;
 
-// The metric attributes that describe the transports a server uses.
-function transportAttributes(server: Server) {
-  const {kind, fallback} = server.transport;
-  return {transport: kind, 'transport.fallback': fallback};
-}
-
 export class App {
   private localize: Localizer;
   private ignoredAccessKeys: {[accessKey: string]: boolean} = {};
@@ -664,8 +658,6 @@ export class App {
     // that it is in use.
     this.recordActiveIfDue();
     const connectStartedAt = Date.now();
-    // The transport is left to the result metric: for a dynamic key it is not
-    // known until the config has been fetched.
     this.metrics.count(MetricName.CONNECT_ATTEMPT, {
       'key.kind': keyKind(server),
     });
@@ -890,7 +882,6 @@ export class App {
     if (error === undefined) {
       this.metrics.count(MetricName.CONNECT_RESULT, {
         'key.kind': kind,
-        ...transportAttributes(server),
         result: 'success',
       });
       this.metrics.distribution(
@@ -908,7 +899,6 @@ export class App {
     const code = metricErrorCode(error);
     this.metrics.count(MetricName.CONNECT_RESULT, {
       'key.kind': kind,
-      ...transportAttributes(server),
       result: 'failure',
       'error.code': code,
       phase,

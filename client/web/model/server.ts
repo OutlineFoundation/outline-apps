@@ -15,17 +15,6 @@
 // TODO: add guidelines for this file
 
 // TODO(daniellacosse): determine what properties should be controlled only by the Server implementation and make them readonly
-// A summary of the transports a server config uses, for metrics. It holds no
-// address, secret or other value from the config.
-export interface TransportSummary {
-  // The transport types in use, from a fixed list of names and joined by `+`.
-  // For example "shadowsocks" or "shadowsocks+websocket".
-  readonly kind: string;
-  // Whether the config offered a transport this client does not support, so
-  // that the client fell back to a later option.
-  readonly fallback: boolean;
-}
-
 export interface Server {
   // A unique id that identifies this Server.
   readonly id: string;
@@ -39,10 +28,6 @@ export interface Server {
 
   // The address of the service.
   address: string;
-
-  // A summary of the transports in use, for metrics. Known for static keys;
-  // for dynamic keys only once connected.
-  readonly transport: TransportSummary;
 
   // The message identifier corresponding to the server error state. This identifier
   // must match one of the localized app message.
