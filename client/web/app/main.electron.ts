@@ -34,6 +34,16 @@ import {
   OutlineErrorReporter,
   Tags,
 } from '../shared/error_reporter';
+import {
+  MetricsApi,
+  MetricsConsentStore,
+  metricsSentryOptions,
+} from '../shared/metrics_reporter';
+import {
+  osMajorFromSystemVersion,
+  PlatformInfo,
+  platformNameFromNode,
+} from '../shared/platform_info';
 
 const isWindows = window.electron.os.platform === 'win32';
 const isLinux = window.electron.os.platform === 'linux';
@@ -108,14 +118,38 @@ class ElectronVpnInstaller implements VpnInstaller {
   }
 }
 
+// The SDK forwards each metric to the main process, which buffers it. Tell the
+// main process when that happens, so it sends the buffer without waiting for
+// the app to quit.
+function notifyMetricRecorded() {
+  window.electron.methodChannel.send('metrics-recorded');
+}
+
+const metricsApi: MetricsApi = {
+  count(name, value, options) {
+    Sentry.metrics.count(name, value, options);
+    notifyMetricRecorded();
+  },
+  distribution(name, value, options) {
+    Sentry.metrics.distribution(name, value, options);
+    notifyMetricRecorded();
+  },
+};
+
 class ElectronErrorReporter implements OutlineErrorReporter {
-  constructor() {
+  constructor(metricsConsent: MetricsConsentStore) {
+    // The main process holds the offline queue, so it must know the user's
+    // choice too in order to drop queued metrics after sharing is switched off.
+    metricsConsent.subscribe(enabled =>
+      window.electron.methodChannel.send('metrics-consent', enabled)
+    );
     // parameters are initialized in main process
     Sentry.init({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       integrations: (integrations: any) =>
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         getSentryBrowserIntegrations(integrations) as any,
+      ...metricsSentryOptions(metricsConsent),
     });
   }
 
@@ -157,7 +191,16 @@ main({
   },
   getUrlInterceptor: () => interceptor,
   getClipboard: () => new ElectronClipboard(),
-  getErrorReporter: _ => new ElectronErrorReporter(),
+  getErrorReporter: (_, metricsConsent) =>
+    new ElectronErrorReporter(metricsConsent),
+  getMetricsApi: () => metricsApi,
+  getPlatformInfo: (): PlatformInfo => {
+    const platform = platformNameFromNode(window.electron.os.platform);
+    return {
+      platform,
+      osMajor: osMajorFromSystemVersion(platform, window.electron.os.version),
+    };
+  },
   getUpdater: () => new ElectronUpdater(),
   getVpnServiceInstaller: () => new ElectronVpnInstaller(),
   quitApplication: () => window.electron.methodChannel.send('quit-app'),

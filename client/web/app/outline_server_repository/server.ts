@@ -91,6 +91,10 @@ class OutlineServer implements Server {
     return this.startRequest?.firstHop || '';
   }
 
+  get isDynamic() {
+    return this.serviceConfig instanceof DynamicServiceConfig;
+  }
+
   async connect() {
     let connectionType: ConnectionType;
     if (this.serviceConfig instanceof DynamicServiceConfig) {

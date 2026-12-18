@@ -45,6 +45,10 @@ import {
   TunnelStatus,
 } from '../web/app/outline_server_repository/vpn';
 import * as errors from '../web/model/errors';
+import {
+  makeConsentGatedTransport,
+  MetricsConsentStore,
+} from '../web/shared/metrics_reporter';
 
 // TODO: can we define these macros in other .d.ts files with default values?
 // Build-time macros injected by webpack's DefinePlugin:
@@ -123,6 +127,34 @@ let currentTunnel: VpnTunnel | undefined;
  * Sentry must be initialized before electron app is ready:
  *   - https://github.com/getsentry/sentry-electron/blob/3.0.7/src/main/ipc.ts#L70
  */
+// The user's data sharing choice, mirrored from the renderer.
+const metricsConsent = new MetricsConsentStore();
+
+// How long to wait after a metric is recorded before sending. Metrics recorded
+// together, such as the result and the duration of a connection, then leave
+// in one request.
+const METRICS_FLUSH_DELAY_MS = 1000;
+
+let metricsFlushTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Sends the buffered metrics shortly after one has been recorded.
+ *
+ * The SDK sends buffered metrics periodically, but it only starts that timer
+ * for metrics recorded in this process. Those forwarded by the renderer are
+ * buffered without starting it, and would otherwise wait until the app quits,
+ * or be lost if it is killed first.
+ */
+function scheduleMetricsFlush(): void {
+  if (metricsFlushTimer) {
+    return;
+  }
+  metricsFlushTimer = setTimeout(() => {
+    metricsFlushTimer = undefined;
+    Sentry.flush().catch(e => console.warn('failed to send metrics', e));
+  }, METRICS_FLUSH_DELAY_MS);
+}
+
 function setupSentry(): void {
   // Use 'typeof(v)' instead of '!!v' here to prevent ReferenceError
   if (typeof SENTRY_DSN !== 'undefined' && typeof APP_VERSION !== 'undefined') {
@@ -132,6 +164,14 @@ function setupSentry(): void {
       release: APP_VERSION,
       maxBreadcrumbs: 100,
       debug: debugMode,
+      // Never attach the client IP or other default personal data.
+      sendDefaultPii: false,
+      // Metrics from the renderer are queued here when they cannot be sent,
+      // for example while the network is blocked. They are re-checked against
+      // the user's data sharing choice when finally flushed.
+      transport: Sentry.makeElectronOfflineTransport(
+        makeConsentGatedTransport(metricsConsent, Sentry.makeElectronTransport)
+      ),
     });
   }
 }
@@ -631,6 +671,14 @@ function main() {
 
   // TODO: refactor channel name and namespace to a constant
   ipcMain.on('outline-ipc-quit-app', quitApp);
+
+  // The renderer owns the data sharing choice; mirror it for the offline queue.
+  ipcMain.on('outline-ipc-metrics-consent', (_, enabled: unknown) => {
+    metricsConsent.set(enabled === true);
+  });
+
+  // The renderer has recorded a metric, which the SDK has buffered here.
+  ipcMain.on('outline-ipc-metrics-recorded', scheduleMetricsFlush);
 
   // TODO: refactor channel name and namespace to a constant
   ipcMain.on(
