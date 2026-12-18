@@ -61,11 +61,15 @@ func parseProxylessTransportPair(ctx context.Context, configMap map[string]any, 
 		return nil, fmt.Errorf("failed to create StreamDialer: %w", err)
 	}
 
-	pl := &PacketListener{ConnectionProviderInfo{ConnTypeDirect, ""}, &transport.UDPListener{}}
+	info := ConnectionProviderInfo{ConnType: ConnTypeDirect}
 	sd := &Dialer[transport.StreamConn]{
-		ConnectionProviderInfo: ConnectionProviderInfo{ConnType: ConnTypeDirect},
+		ConnectionProviderInfo: info,
 		Dial:                   fragSD.DialStream,
 	}
 
-	return wrapTransportPairWithOutlineDNS(sd, pl)
+	relay, err := newListenerRelay(&transport.UDPListener{}, info)
+	if err != nil {
+		return nil, err
+	}
+	return wrapTransportPairWithOutlineDNS(sd, relay)
 }

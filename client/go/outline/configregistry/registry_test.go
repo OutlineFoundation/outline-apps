@@ -21,10 +21,14 @@ import (
 	"net"
 	"net/netip"
 	"testing"
+	"testing/synctest"
 
-	"localhost/client/go/configyaml"
-	"golang.getoutline.org/sdk/transport"
+	"golang.getoutline.org/sdk/network/dnstruncate"
+	"golang.getoutline.org/sdk/network/packetrelay"
+
 	"github.com/stretchr/testify/require"
+	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/configyaml"
 )
 
 func newTestTransportProvider() *configyaml.TypeParser[*TransportPair] {
@@ -250,4 +254,76 @@ udp: {$type: block}`)
 	defer sender.Close()
 	err = sender.SendPacket([]byte("blocked"), netip.MustParseAddrPort("192.0.2.1:443"))
 	require.ErrorContains(t, err, "blocked by config")
+}
+
+// recordRelay wraps an in-memory DNS responder so a test can observe the
+// destination below DNS interception and the health check.
+type recordRelay struct {
+	packetrelay.PacketRelay
+	destinations chan netip.AddrPort
+}
+
+func (r recordRelay) NewAssociation() (packetrelay.PacketSender, packetrelay.PacketReceiver, error) {
+	s, rx, err := r.PacketRelay.NewAssociation()
+	if err != nil {
+		return nil, nil, err
+	}
+	return recordSender{s, r.destinations}, rx, nil
+}
+
+type recordSender struct {
+	packetrelay.PacketSender
+	destinations chan<- netip.AddrPort
+}
+
+func (s recordSender) SendPacket(p []byte, dst netip.AddrPort) error {
+	s.destinations <- dst
+	return s.PacketSender.SendPacket(p, dst)
+}
+
+type packetHandlerFunc func([]byte, netip.AddrPort) error
+
+func (f packetHandlerFunc) HandlePacket(p []byte, src netip.AddrPort) error { return f(p, src) }
+
+func TestTCPUDPNativeRelay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		responder, err := dnstruncate.NewPacketRelay()
+		require.NoError(t, err)
+		destinations := make(chan netip.AddrPort, 4)
+		native := &PacketRelay{
+			ConnectionProviderInfo: ConnectionProviderInfo{ConnTypeTunneled, "proxy:443"},
+			PacketRelay:            recordRelay{responder, destinations},
+		}
+		parse := NewTCPUDPTransportPairSubParser(
+			func(context.Context, configyaml.ConfigNode) (*Dialer[transport.StreamConn], error) {
+				return &Dialer[transport.StreamConn]{Dial: (&transport.TCPDialer{}).DialStream}, nil
+			},
+			func(context.Context, configyaml.ConfigNode) (*PacketRelay, error) { return native, nil },
+		)
+		pair, err := parse(t.Context(), map[string]any{})
+		require.NoError(t, err)
+		require.Equal(t, native.ConnectionProviderInfo, pair.PacketRelay.ConnectionProviderInfo)
+		send := func(dst netip.AddrPort) {
+			s, rx, err := pair.PacketRelay.NewAssociation()
+			require.NoError(t, err)
+			defer s.Close()
+			replies := make(chan netip.AddrPort, 1)
+			go rx.ReceivePackets(packetHandlerFunc(func(_ []byte, from netip.AddrPort) error {
+				replies <- from
+				return nil
+			}))
+			require.NoError(t, s.SendPacket(make([]byte, 12), dst))
+			require.Equal(t, dst, <-replies)
+		}
+		peer := netip.MustParseAddrPort("192.0.2.1:53")
+		send(peer)
+		require.Equal(t, peer, <-destinations)
+		send(linkLocalDNS)
+		require.Empty(t, destinations, "DNS starts in truncation mode")
+		pair.PacketRelay.NotifyNetworkChanged()
+		synctest.Wait()
+		require.Equal(t, netip.MustParseAddrPort("1.1.1.1:53"), <-destinations)
+		send(linkLocalDNS)
+		require.Contains(t, outlineDNSResolvers, <-destinations)
+	})
 }
