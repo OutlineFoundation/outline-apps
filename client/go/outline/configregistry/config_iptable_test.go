@@ -455,7 +455,7 @@ fallback: {name: block}`,
 			configYAML: `
 table:
   - ips: [10.0.0.0/8]`,
-			expectErr: "iptable entry 0 has no listener specified",
+			expectErr: "iptable route 0 has no listener specified",
 		},
 		{
 			name: "dialer field is not accepted",
@@ -471,7 +471,7 @@ table:
 table:
   - ips: [not-an-ip]
     listener: {name: direct}`,
-			expectErr: "iptable entry 0 IP 'not-an-ip' is not a valid IP address or CIDR prefix",
+			expectErr: "iptable route 0 IP 'not-an-ip' is not a valid IP address or CIDR prefix",
 		},
 		{
 			name: "sub-listener fails",
@@ -479,7 +479,7 @@ table:
 table:
   - ips: [10.0.0.0/8]
     listener: {name: unknown}`,
-			expectErr: "failed to parse nested packet listener for table entry 0",
+			expectErr: "failed to parse nested packet listener for table route 0",
 		},
 		{
 			name: "fallback fails",

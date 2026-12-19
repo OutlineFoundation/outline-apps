@@ -37,24 +37,24 @@ type ipTableEntryConfig struct {
 }
 
 type ipTablePacketListenerRootConfig struct {
-	Table    []ipTablePacketListenerEntryConfig `yaml:"table"`
+	Table    []ipTablePacketListenerRouteConfig `yaml:"table"`
 	Fallback configyaml.ConfigNode              `yaml:"fallback,omitempty"`
 }
 
-type ipTablePacketListenerEntryConfig struct {
+type ipTablePacketListenerRouteConfig struct {
 	IPs      []string              `yaml:"ips"`
 	Listener configyaml.ConfigNode `yaml:"listener"`
 }
 
-// parseIPTablePrefix parses an IP table entry as a CIDR prefix or a single IP address.
-func parseIPTablePrefix(entryIndex int, ip string) (netip.Prefix, error) {
+// parseIPTablePrefix parses an IP table item as a CIDR prefix or a single IP address.
+func parseIPTablePrefix(itemName string, itemIndex int, ip string) (netip.Prefix, error) {
 	parsedPrefix, errPrefix := netip.ParsePrefix(ip)
 	if errPrefix == nil {
 		return parsedPrefix, nil
 	}
 	addr, errAddr := netip.ParseAddr(ip)
 	if errAddr != nil {
-		return netip.Prefix{}, fmt.Errorf("iptable entry %d IP '%s' is not a valid IP address or CIDR prefix: failed to parse as prefix (%v) and failed to parse as address (%v)", entryIndex, ip, errPrefix, errAddr)
+		return netip.Prefix{}, fmt.Errorf("iptable %s %d IP '%s' is not a valid IP address or CIDR prefix: failed to parse as prefix (%v) and failed to parse as address (%v)", itemName, itemIndex, ip, errPrefix, errAddr)
 	}
 	return netip.PrefixFrom(addr, addr.BitLen()), nil
 }
@@ -87,7 +87,7 @@ func parseIPTableStreamDialer(
 
 		ipsDialer := transport.FuncStreamDialer(parsedSubDialer.Dial)
 		for _, ip := range entryCfg.IPs {
-			prefix, err := parseIPTablePrefix(i, ip)
+			prefix, err := parseIPTablePrefix("entry", i, ip)
 			if err != nil {
 				return nil, err
 			}
@@ -148,18 +148,18 @@ func parseIPTablePacketListener(
 
 	var summary ConnTypeSummary
 	listenerTable := iptable.NewIPTable[transport.PacketListener]()
-	for i, entryCfg := range rootCfg.Table {
-		if entryCfg.Listener == nil {
-			return nil, fmt.Errorf("iptable entry %d has no listener specified", i)
+	for i, routeCfg := range rootCfg.Table {
+		if routeCfg.Listener == nil {
+			return nil, fmt.Errorf("iptable route %d has no listener specified", i)
 		}
 
-		parsedSubListener, err := parsePL(ctx, entryCfg.Listener)
+		parsedSubListener, err := parsePL(ctx, routeCfg.Listener)
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse nested packet listener for table entry %d: %w", i, err)
+			return nil, fmt.Errorf("failed to parse nested packet listener for table route %d: %w", i, err)
 		}
 
-		for _, ip := range entryCfg.IPs {
-			prefix, err := parseIPTablePrefix(i, ip)
+		for _, ip := range routeCfg.IPs {
+			prefix, err := parseIPTablePrefix("route", i, ip)
 			if err != nil {
 				return nil, err
 			}
