@@ -46,7 +46,8 @@ var readBufferPool = sync.Pool{New: func() any {
 //
 // Each [net.PacketConn] returned by ListenPacket opens at most one socket per route,
 // the first time a packet is sent through that route, and merges the packets received
-// on all of them.
+// on all of them. An incoming packet is dropped unless its source address selects the
+// same listener it arrived on, using the same lookup as for outgoing destinations.
 //
 // The listeners in the table and the fallback must be comparable (for example, pointers),
 // because they identify the per-route sockets.
@@ -96,7 +97,7 @@ type receivedPacket struct {
 // routingPacketConn is the [net.PacketConn] returned by [PacketListener.ListenPacket].
 //
 // WriteTo selects the route for the destination and sends the packet through the route's socket,
-// opening it on first use. Each route socket has a readLoop that hands the packets it receives
+// opening it on first use. Each route socket has a readLoop that hands matching incoming packets
 // to ReadFrom through the packets channel.
 type routingPacketConn struct {
 	listener *PacketListener
@@ -194,12 +195,22 @@ func (c *routingPacketConn) routeConn(listener transport.PacketListener) (net.Pa
 	return conn, nil
 }
 
-// readLoop hands the packets received on a route socket to ReadFrom. It stops when the
+// readLoop hands matching packets received on a route socket to ReadFrom. It stops when the
 // routingPacketConn is closed or the socket returns an error, which is also handed over.
 func (c *routingPacketConn) readLoop(listener transport.PacketListener, conn net.PacketConn) {
 	for {
 		buf := readBufferPool.Get().(*[]byte)
 		n, addr, err := conn.ReadFrom(*buf)
+		if err == nil {
+			var sourceListener transport.PacketListener
+			if addr != nil {
+				sourceListener, _ = lookupInTable(c.listener.table, c.listener.fallback, addr.String())
+			}
+			if sourceListener != listener {
+				readBufferPool.Put(buf)
+				continue
+			}
+		}
 		select {
 		case c.packets <- receivedPacket{buf: buf, n: n, addr: addr, err: err}:
 		case <-c.done:

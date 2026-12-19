@@ -237,6 +237,61 @@ func TestPacketListener_ReadFromMergesRoutes(t *testing.T) {
 	}, got)
 }
 
+func TestPacketListener_ReadFromFiltersBySourceRoute(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		fallback bool
+		rejected net.Addr
+		accepted string
+	}{
+		{"unmatched source on explicit route", false, udpAddr("192.0.2.1:443"), "10.2.0.1:443"},
+		{"more specific source on broader route", false, udpAddr("10.1.0.1:443"), "10.2.0.1:443"},
+		{"explicit source on fallback", true, udpAddr("10.2.0.1:443"), "192.0.2.1:443"},
+		{"missing source on fallback", true, nil, "192.0.2.1:443"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wide, narrow, fallback := &fakePacketListener{}, &fakePacketListener{}, &fakePacketListener{}
+			pl := newTestPacketListener(t, map[string]*fakePacketListener{
+				"10.0.0.0/8":  wide,
+				"10.1.0.0/16": narrow,
+			}, fallback)
+			conn, err := pl.ListenPacket(context.Background())
+			require.NoError(t, err)
+			defer conn.Close()
+			require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+			accepted := udpAddr(tc.accepted)
+			_, err = conn.WriteTo([]byte("open route"), accepted)
+			require.NoError(t, err)
+			listener := wide
+			if tc.fallback {
+				listener = fallback
+			}
+			conns := listener.openedConns()
+			require.Len(t, conns, 1)
+			socket := conns[0]
+			go func() {
+				for _, packet := range []incomingPacket{
+					{data: []byte("wrong route"), addr: tc.rejected},
+					{data: []byte("right route"), addr: accepted},
+				} {
+					select {
+					case socket.incoming <- packet:
+					case <-socket.closed:
+						return
+					}
+				}
+			}()
+
+			buf := make([]byte, 100)
+			n, addr, err := conn.ReadFrom(buf)
+			require.NoError(t, err)
+			require.Equal(t, "right route", string(buf[:n]))
+			require.Equal(t, accepted, addr)
+		})
+	}
+}
+
 func TestPacketListener_ReadFromShortBuffer(t *testing.T) {
 	fallback := &fakePacketListener{}
 	pl := newTestPacketListener(t, nil, fallback)
