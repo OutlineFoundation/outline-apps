@@ -493,7 +493,8 @@ export class AppRoot extends LitElement {
    * Shows a message at the bottom of the window, which replaces the one that is displayed.
    *
    * @param text The message.
-   * @param duration How long to show it, in milliseconds.
+   * @param duration How long to show it, in milliseconds. `Infinity` keeps it open until the
+   *     next toast replaces it.
    * @param buttonText The label of the toast's button. The toast has no button without it.
    * @param buttonHandler Called when the button is clicked.
    * @param buttonUrl Opened when the button is clicked, if there is no `buttonHandler`.
@@ -519,10 +520,10 @@ export class AppRoot extends LitElement {
           });
       }
       this.isToastOpen = true;
-      this.toastCloseTimer = setTimeout(
-        () => this.closeToast(),
-        duration || DEFAULT_TOAST_DURATION_MS
-      );
+      const closeDelay = duration || DEFAULT_TOAST_DURATION_MS;
+      if (Number.isFinite(closeDelay)) {
+        this.toastCloseTimer = setTimeout(() => this.closeToast(), closeDelay);
+      }
     }, TOAST_OPEN_DELAY_MS);
   }
 
