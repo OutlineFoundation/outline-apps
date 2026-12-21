@@ -14,7 +14,7 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
+import '@material/web/button/text-button.js';
 
 import {css, html, LitElement} from 'lit';
 import {customElement, property, query, state} from 'lit/decorators.js';
@@ -73,8 +73,9 @@ export class OutlineSurveyDialog extends LitElement {
           height: 32px;
           margin-inline-end: 24px;
         }
-        mwc-button {
-          --mdc-button-horizontal-padding: 0;
+        md-text-button {
+          --md-text-button-leading-space: 0;
+          --md-text-button-trailing-space: 0;
         }
         hr {
           margin: 12px 0;
@@ -96,13 +97,13 @@ export class OutlineSurveyDialog extends LitElement {
           <div id="content">
             <h3>${this.surveyTitle}</h3>
             <div id="button-container">
-              <mwc-button @click=${() => this.dialog.close()}>
+              <md-text-button @click=${() => this.dialog.close()}>
                 ${this.localize('survey-decline')}
-              </mwc-button>
+              </md-text-button>
               <a href=${this.surveyLink} @click=${() => this.dialog.close()}>
-                <mwc-button autofocus>
+                <md-text-button>
                   ${this.localize('survey-go-to-survey')}
-                </mwc-button>
+                </md-text-button>
               </a>
             </div>
           </div>

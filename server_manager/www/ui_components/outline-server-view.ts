@@ -14,12 +14,15 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
-import '@material/mwc-icon';
-import '@material/mwc-icon-button';
-import '@material/mwc-linear-progress';
-import '@material/mwc-list/mwc-list-item';
-import '@material/mwc-menu';
+import '@material/web/button/text-button.js';
+import '@material/web/icon/icon.js';
+import '@material/web/iconbutton/icon-button.js';
+import '@material/web/menu/menu-item.js';
+import '@material/web/menu/menu.js';
+import '@material/web/progress/linear-progress.js';
+
+import type {MdMenu} from '@material/web/menu/menu.js';
+
 import './outline-help-bubble';
 import './outline-progress-spinner';
 import './outline-server-progress-step';
@@ -28,8 +31,6 @@ import '../views/server_view/access_key_data_table';
 import '../views/server_view/donate_banner';
 import '../views/server_view/server_metrics_row/bandwidth';
 import '../views/server_view/server_metrics_row/tunnel_time';
-
-import type {Menu} from '@material/mwc-menu';
 
 import {css, html, LitElement, nothing, PropertyValues} from 'lit';
 import {customElement, property, query} from 'lit/decorators.js';
@@ -118,7 +119,7 @@ export class ServerView extends LitElement {
   hasPerKeyDataLimitDialog = false;
 
   @query('#serverSettings') private serverSettings: OutlineServerSettings;
-  @query('#overflowMenu') private overflowMenu: Menu;
+  @query('#overflowMenu') private overflowMenu: MdMenu;
 
   static get styles() {
     return [
@@ -204,11 +205,11 @@ export class ServerView extends LitElement {
         .unreachable-server .button-container {
           padding: 24px 0;
         }
-        .unreachable-server mwc-button {
-          --mdc-theme-primary: var(--medium-gray);
+        .unreachable-server md-text-button {
+          --md-sys-color-primary: var(--medium-gray);
         }
-        .unreachable-server mwc-button.try-again-btn {
-          --mdc-theme-primary: var(--primary-green);
+        .unreachable-server md-text-button.try-again-btn {
+          --md-sys-color-primary: var(--primary-green);
         }
         .connecting-server {
           flex-direction: column;
@@ -248,16 +249,16 @@ export class ServerView extends LitElement {
           color: var(--medium-gray);
           position: relative;
         }
-        .overflow-menu mwc-list-item {
-          --mdc-typography-subtitle1-font-size: 14px;
-          --mdc-list-item-graphic-margin: 10px;
-          --mdc-list-item-graphic-size: 18px;
+        .overflow-menu md-menu-item {
+          --md-menu-item-label-text-size: 14px;
+          white-space: nowrap;
         }
-        .overflow-menu mwc-list-item mwc-icon {
-          --mdc-icon-size: 18px;
+        .overflow-menu md-menu-item md-icon {
+          --md-icon-size: 18px;
         }
         #addAccessKeyButton {
-          --mdc-icon-button-size: 40px;
+          --md-icon-button-state-layer-height: 40px;
+          --md-icon-button-state-layer-width: 40px;
           background: var(--primary-green);
           color: #fff;
           border-radius: 50%;
@@ -281,8 +282,8 @@ export class ServerView extends LitElement {
           height: auto;
           margin: 12px 0px 24px 0px;
         }
-        outline-help-bubble mwc-button {
-          --mdc-theme-primary: var(--primary-green);
+        outline-help-bubble md-text-button {
+          --md-sys-color-primary: var(--primary-green);
         }
 
         .metrics-panel {
@@ -293,7 +294,7 @@ export class ServerView extends LitElement {
         }
 
         /* Mirror icons */
-        :host(:dir(rtl)) mwc-icon,
+        :host(:dir(rtl)) md-icon,
         :host(:dir(rtl)) .access-key-icon {
           transform: scaleX(-1);
         }
@@ -322,7 +323,7 @@ export class ServerView extends LitElement {
         }
 
         .advanced-metrics-link-icon {
-          --mdc-icon-size: 16px;
+          --md-icon-size: 16px;
         }
 
         .advanced-metrics-link-text {
@@ -347,9 +348,9 @@ export class ServerView extends LitElement {
           background: hsl(197, 13%, 22%);
         }
 
-        mwc-linear-progress {
-          --mdc-theme-primary: hsla(0, 0%, 46%, 1);
-          --mdc-linear-progress-buffer-color: var(--primary-green);
+        md-linear-progress {
+          --md-sys-color-primary: hsla(0, 0%, 46%, 1);
+          --md-linear-progress-track-color: var(--primary-green);
         }
       `,
     ];
@@ -453,8 +454,8 @@ export class ServerView extends LitElement {
         <img src="images/connect-tip-2x.png" />
         <h3>${this.localize('server-help-connection-title')}</h3>
         <p>${this.localize('server-help-connection-description')}</p>
-        <mwc-button @click=${this.closeGetConnectedHelpBubble}
-          >${this.localize('server-help-connection-ok')}</mwc-button
+        <md-text-button @click=${this.closeGetConnectedHelpBubble}
+          >${this.localize('server-help-connection-ok')}</md-text-button
         >
       </outline-help-bubble>
       <outline-help-bubble
@@ -465,8 +466,8 @@ export class ServerView extends LitElement {
         <img src="images/key-tip-2x.png" />
         <h3>${this.localize('server-help-access-key-title')}</h3>
         <p>${this.localize('server-help-access-key-description')}</p>
-        <mwc-button @click=${this.closeAddAccessKeyHelpBubble}
-          >${this.localize('server-help-access-key-next')}</mwc-button
+        <md-text-button @click=${this.closeAddAccessKeyHelpBubble}
+          >${this.localize('server-help-access-key-next')}</md-text-button
         >
       </outline-help-bubble>
       <outline-help-bubble
@@ -476,8 +477,8 @@ export class ServerView extends LitElement {
       >
         <h3>${this.localize('data-limits-dialog-title')}</h3>
         <p>${this.localize('data-limits-dialog-text')}</p>
-        <mwc-button @click=${this.closeDataLimitsHelpBubble}
-          >${this.localize('ok')}</mwc-button
+        <md-text-button @click=${this.closeDataLimitsHelpBubble}
+          >${this.localize('ok')}</md-text-button
         >
       </outline-help-bubble>
     `;
@@ -518,16 +519,16 @@ export class ServerView extends LitElement {
         >
         <div class="button-container">
           ${this.isServerManaged
-            ? html`<mwc-button @click=${this.destroyServer}
-                >${this.localize('server-destroy')}</mwc-button
+            ? html`<md-text-button @click=${this.destroyServer}
+                >${this.localize('server-destroy')}</md-text-button
               >`
-            : html`<mwc-button @click=${this.removeServer}
-                >${this.localize('server-remove')}</mwc-button
+            : html`<md-text-button @click=${this.removeServer}
+                >${this.localize('server-remove')}</md-text-button
               >`}
-          <mwc-button
+          <md-text-button
             class="try-again-btn"
             @click=${() => this.retryDisplayingServer?.()}
-            >${this.localize('retry')}</mwc-button
+            >${this.localize('retry')}</md-text-button
           >
         </div>
       </div>
@@ -540,30 +541,34 @@ export class ServerView extends LitElement {
         <div class="server-name">
           <h3>${this.serverName}</h3>
           <div class="overflow-menu">
-            <mwc-icon-button
-              icon="more_vert"
+            <md-icon-button
               @click=${(event: Event) => {
-                this.overflowMenu.anchor = event.currentTarget as HTMLElement;
+                this.overflowMenu.anchorElement =
+                  event.currentTarget as HTMLElement;
                 this.overflowMenu.show();
               }}
-            ></mwc-icon-button>
-            <mwc-menu id="overflowMenu" corner="BOTTOM_END" menuCorner="END">
+              ><md-icon>more_vert</md-icon></md-icon-button
+            >
+            <md-menu
+              id="overflowMenu"
+              positioning="popover"
+              anchor-corner="end-end"
+              menu-corner="start-end"
+            >
               ${this.isServerManaged
-                ? html`<mwc-list-item
-                    graphic="icon"
-                    @click=${this.destroyServer}
-                  >
-                    <mwc-icon slot="graphic">remove_circle_outline</mwc-icon>
-                    ${this.localize('server-destroy')}
-                  </mwc-list-item>`
-                : html`<mwc-list-item
-                    graphic="icon"
-                    @click=${this.removeServer}
-                  >
-                    <mwc-icon slot="graphic">remove_circle_outline</mwc-icon>
-                    ${this.localize('server-remove')}
-                  </mwc-list-item>`}
-            </mwc-menu>
+                ? html`<md-menu-item @click=${this.destroyServer}
+                    ><md-icon slot="start">remove_circle_outline</md-icon>
+                    <div slot="headline">
+                      ${this.localize('server-destroy')}
+                    </div></md-menu-item
+                  >`
+                : html`<md-menu-item @click=${this.removeServer}
+                    ><md-icon slot="start">remove_circle_outline</md-icon>
+                    <div slot="headline">
+                      ${this.localize('server-remove')}
+                    </div></md-menu-item
+                  >`}
+            </md-menu>
           </div>
         </div>
         <div class="server-location">
@@ -596,7 +601,7 @@ export class ServerView extends LitElement {
         <div class="connections-container">
           ${this.hasServerMetricsData
             ? nothing
-            : html`<mwc-linear-progress indeterminate></mwc-linear-progress>`}
+            : html`<md-linear-progress indeterminate></md-linear-progress>`}
           ${this.hasAccessKeyData
             ? html`
                 <access-key-data-table
@@ -611,12 +616,12 @@ export class ServerView extends LitElement {
 
                 <div class="access-key-row">
                   <span class="access-key-container">
-                    <mwc-icon-button
-                      icon="add"
+                    <md-icon-button
                       id="addAccessKeyButton"
                       class="access-key-icon"
                       @click=${this.handleAddAccessKeyPressed}
-                    ></mwc-icon-button>
+                      ><md-icon>add</md-icon></md-icon-button
+                    >
                     <div
                       class="add-new-key"
                       @click=${this.handleAddAccessKeyPressed}
@@ -649,7 +654,7 @@ export class ServerView extends LitElement {
                 'server-view-server-metrics-advanced-metrics-link'
               )}</span
             >
-            <mwc-icon class="advanced-metrics-link-icon">open_in_new</mwc-icon>
+            <md-icon class="advanced-metrics-link-icon">open_in_new</md-icon>
           </a>
         </aside>
 

@@ -24,7 +24,7 @@ import {formatBytes, getDataFormattingParams} from '../../../data_formatting';
 
 import '../icon_tooltip';
 import './index';
-import '@material/mwc-icon';
+import '@material/web/icon/icon.js';
 
 export interface ServerMetricsBandwidthLocation {
   bytes: number;
@@ -138,8 +138,8 @@ export class ServerMetricsBandwidthRow extends LitElement {
       color: var(--server-metrics-bandwidth-row-title-color);
     }
 
-    mwc-icon {
-      --mdc-icon-size: var(--server-metrics-bandwidth-row-icon-size);
+    md-icon {
+      --md-icon-size: var(--server-metrics-bandwidth-row-icon-size);
     }
 
     icon-tooltip {
@@ -310,7 +310,7 @@ export class ServerMetricsBandwidthRow extends LitElement {
         <div class="main-container">
           <div class="title-and-bandwidth-container">
             <div class="title-container">
-              <mwc-icon>data_usage</mwc-icon>
+              <md-icon>data_usage</md-icon>
               <h2 class="title">
                 ${unsafeHTML(
                   this.localize(

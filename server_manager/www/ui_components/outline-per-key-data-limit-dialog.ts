@@ -14,17 +14,17 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
-import '@material/mwc-checkbox';
-import '@material/mwc-formfield';
-import '@material/mwc-icon';
-import '@material/mwc-list/mwc-list-item';
-import '@material/mwc-select';
-import '@material/mwc-textfield';
+import '@material/web/button/filled-button.js';
+import '@material/web/button/text-button.js';
+import '@material/web/checkbox/checkbox.js';
+import '@material/web/icon/icon.js';
+import '@material/web/select/filled-select.js';
+import '@material/web/select/select-option.js';
+import '@material/web/textfield/filled-text-field.js';
 
-import type {Checkbox} from '@material/mwc-checkbox';
-import type {Select} from '@material/mwc-select';
-import type {TextField} from '@material/mwc-textfield';
+import type {MdCheckbox} from '@material/web/checkbox/checkbox.js';
+import type {MdFilledSelect} from '@material/web/select/filled-select.js';
+import type {MdFilledTextField} from '@material/web/textfield/filled-text-field.js';
 
 import {css, html, LitElement} from 'lit';
 import {customElement, property, state} from 'lit/decorators.js';
@@ -82,10 +82,14 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
         }
 
         #save {
-          --mdc-theme-primary: var(--primary-green);
-          --mdc-theme-on-primary: #fff;
-          --mdc-button-disabled-fill-color: rgba(0, 0, 0, 0.13);
-          --mdc-button-disabled-ink-color: var(--dark-gray);
+          --md-sys-color-primary: var(--primary-green);
+          --md-sys-color-on-primary: #fff;
+          --md-filled-button-disabled-container-color: rgba(0, 0, 0, 0.13);
+          --md-filled-button-disabled-container-opacity: 1;
+          --md-text-button-disabled-label-text-color: var(--dark-gray);
+          --md-text-button-disabled-label-text-opacity: 1;
+          --md-filled-button-disabled-label-text-color: var(--dark-gray);
+          --md-filled-button-disabled-label-text-opacity: 1;
         }
 
         #menu {
@@ -95,10 +99,10 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
           gap: 10px;
         }
 
-        mwc-textfield,
-        mwc-select {
-          --mdc-text-field-fill-color: transparent;
-          --mdc-select-fill-color: transparent;
+        md-filled-text-field,
+        md-filled-select {
+          --md-filled-text-field-container-color: transparent;
+          --md-filled-select-text-field-container-color: transparent;
         }
 
         #dataLimitInput {
@@ -109,9 +113,19 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
           width: 100px;
         }
 
-        mwc-formfield {
-          --mdc-theme-secondary: var(--primary-green);
-          --mdc-checkbox-unchecked-color: var(--dark-gray);
+        .checkbox-label {
+          align-items: center;
+          cursor: pointer;
+          display: flex;
+        }
+
+        md-checkbox {
+          --md-sys-color-primary: var(--primary-green);
+          --md-sys-color-on-surface: var(--dark-gray);
+          --md-sys-color-on-surface-variant: var(--dark-gray);
+          margin: 11px;
+          /* Room for the focus ring, which is wider than the box. */
+          margin-inline-end: 16px;
         }
       `,
     ];
@@ -149,7 +163,7 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
     return html`
       <dialog id="container" @close=${this._onDialogClosed}>
         <div id="headerSection">
-          <mwc-icon id="dataLimitIcon">perm_data_setting</mwc-icon>
+          <md-icon id="dataLimitIcon">perm_data_setting</md-icon>
           <h3>
             ${this.localize(
               'per-key-data-limit-dialog-title',
@@ -159,26 +173,24 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
           </h3>
         </div>
         <div id="menuSection">
-          <mwc-formfield
-            label=${this.localize('per-key-data-limit-dialog-set-custom')}
-          >
-            <mwc-checkbox
+          <label class="checkbox-label">
+            <md-checkbox
               .checked=${this._showDataLimit}
               @change=${this._setCustomLimitChanged}
-            ></mwc-checkbox>
-          </mwc-formfield>
+            ></md-checkbox>
+            ${this.localize('per-key-data-limit-dialog-set-custom')}
+          </label>
           ${this._showDataLimit ? this.renderDataLimit() : ''}
         </div>
         <div id="buttonsSection">
-          <mwc-button
+          <md-filled-button
             id="save"
-            unelevated
             ?disabled=${!this._enableSave}
             @click=${this._onSaveButtonTapped}
-            >${this.localize('save')}</mwc-button
+            >${this.localize('save')}</md-filled-button
           >
-          <mwc-button @click=${this.close}
-            >${this.localize('cancel')}</mwc-button
+          <md-text-button @click=${this.close}
+            >${this.localize('cancel')}</md-text-button
           >
         </div>
       </dialog>
@@ -190,29 +202,31 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
       <div id="menu">
         <!-- This input doesn't work for languages which don't use decimal points or Arabic numerals
            but it's difficult to accept internationalized inputs.  -->
-        <mwc-textfield
+        <md-filled-text-field
           id="dataLimitInput"
           label=${this.localize('data-limit')}
           pattern="[0-9]+(\\.[0-9]*)?"
-          autoValidate
           .value=${this._initialValue()}
-          size="7"
           @beforeinput=${restrictInputCharacters(/[0-9.]/)}
           @keyup=${this._setSaveButtonDisabledState}
         >
-        </mwc-textfield>
-        <mwc-select
+        </md-filled-text-field>
+        <md-filled-select
           id="unitsDropdown"
-          fixedMenuPosition
+          menu-positioning="popover"
           .value=${this._initialUnit()}
         >
-          <mwc-list-item value="GB"
-            >${this._getInternationalizedUnit(1000000000)}</mwc-list-item
+          <md-select-option value="GB"
+            ><div slot="headline">
+              ${this._getInternationalizedUnit(1000000000)}
+            </div></md-select-option
           >
-          <mwc-list-item value="MB"
-            >${this._getInternationalizedUnit(1000000)}</mwc-list-item
+          <md-select-option value="MB"
+            ><div slot="headline">
+              ${this._getInternationalizedUnit(1000000)}
+            </div></md-select-option
           >
-        </mwc-select>
+        </md-filled-select>
       </div>
     `;
   }
@@ -225,8 +239,8 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
     return this._queryAs<HTMLDialogElement>('#container');
   }
 
-  private get _input(): TextField {
-    return this._queryAs<TextField>('#dataLimitInput');
+  private get _input(): MdFilledTextField {
+    return this._queryAs<MdFilledTextField>('#dataLimitInput');
   }
 
   private _dataLimitValue() {
@@ -234,7 +248,7 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
   }
 
   private _dataLimitUnit(): 'GB' | 'MB' {
-    return this._queryAs<Select>('#unitsDropdown').value as 'GB' | 'MB';
+    return this._queryAs<MdFilledSelect>('#unitsDropdown').value as 'GB' | 'MB';
   }
 
   private _getInternationalizedUnit(bytes: number) {
@@ -253,7 +267,7 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
   }
 
   private async _setCustomLimitChanged(event: Event) {
-    this._showDataLimit = (event.target as Checkbox).checked;
+    this._showDataLimit = (event.target as MdCheckbox).checked;
     if (this._showDataLimit) {
       await this.updateComplete;
       this._input?.focus();
@@ -261,7 +275,11 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
   }
 
   private _setSaveButtonDisabledState() {
-    this._enableSave = this._input?.checkValidity() ?? true;
+    const isValid = this._input?.checkValidity() ?? true;
+    if (this._input) {
+      this._input.error = !isValid;
+    }
+    this._enableSave = isValid;
   }
 
   private async _onSaveButtonTapped() {
@@ -341,7 +359,8 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
     // The value binding does not reset what the user typed the last time the dialog was open.
     if (this._input) {
       this._input.value = this._initialValue();
-      this._queryAs<Select>('#unitsDropdown').value = this._initialUnit();
+      this._queryAs<MdFilledSelect>('#unitsDropdown').value =
+        this._initialUnit();
     }
     this._setSaveButtonDisabledState();
   }

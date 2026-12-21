@@ -12,11 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import '@material/mwc-button';
-import '@material/mwc-linear-progress';
-import '@material/mwc-list/mwc-list-item';
-import '@material/mwc-select';
-import '@material/mwc-textfield';
+import '@material/web/button/filled-button.js';
+import '@material/web/button/outlined-button.js';
+import '@material/web/progress/linear-progress.js';
+import '@material/web/select/filled-select.js';
+import '@material/web/select/select-option.js';
+import '@material/web/textfield/filled-text-field.js';
 
 import './ui_components/outline-step-view';
 import './ui_components/outline-region-picker-step';
@@ -55,19 +56,18 @@ export class GcpCreateServerApp extends LitElement {
     return [
       COMMON_STYLES,
       css`
-        mwc-textfield,
-        mwc-select {
-          --mdc-text-field-fill-color: transparent;
-          --mdc-select-fill-color: transparent;
-          --mdc-text-field-ink-color: var(--medium-gray);
-          --mdc-select-ink-color: var(--medium-gray);
-          --mdc-text-field-label-ink-color: var(--medium-gray);
-          --mdc-select-label-ink-color: var(--medium-gray);
-          --mdc-text-field-idle-line-color: var(--medium-gray);
-          --mdc-select-idle-line-color: var(--medium-gray);
-          --mdc-text-field-hover-line-color: var(--light-gray);
-          --mdc-select-hover-line-color: var(--light-gray);
-          --mdc-select-dropdown-icon-color: var(--medium-gray);
+        md-filled-text-field,
+        md-filled-select {
+          --md-filled-text-field-container-color: transparent;
+          --md-filled-select-text-field-container-color: transparent;
+          --md-sys-color-on-surface: var(--medium-gray);
+          --md-sys-color-on-surface-variant: var(--medium-gray);
+          --md-filled-text-field-hover-active-indicator-color: var(
+            --light-gray
+          );
+          --md-filled-select-text-field-hover-active-indicator-color: var(
+            --light-gray
+          );
         }
         .card {
           background: var(--background-contrast-color);
@@ -152,12 +152,18 @@ export class GcpCreateServerApp extends LitElement {
         #billingAccount {
           width: 250px;
         }
-        mwc-button {
-          --mdc-theme-primary: var(--primary-green);
-          --mdc-theme-on-primary: var(--light-gray);
-          --mdc-button-disabled-fill-color: transparent;
-          --mdc-button-disabled-ink-color: var(--medium-gray);
-          --mdc-button-disabled-outline-color: var(--border-color);
+        md-outlined-button,
+        md-filled-button {
+          --md-sys-color-primary: var(--primary-green);
+          --md-sys-color-on-primary: var(--light-gray);
+          --md-filled-button-disabled-container-color: transparent;
+          --md-filled-button-disabled-container-opacity: 1;
+          --md-outlined-button-disabled-label-text-color: var(--medium-gray);
+          --md-outlined-button-disabled-label-text-opacity: 1;
+          --md-filled-button-disabled-label-text-color: var(--medium-gray);
+          --md-filled-button-disabled-label-text-opacity: 1;
+          --md-outlined-button-disabled-outline-color: var(--border-color);
+          --md-outlined-button-disabled-outline-opacity: 1;
         }
       `,
     ];
@@ -192,14 +198,13 @@ export class GcpCreateServerApp extends LitElement {
         )}
       </span>
       <span slot="step-action">
-        <mwc-button
+        <md-filled-button
+          class="fullwidth"
           id="billingPageAction"
-          unelevated
-          fullwidth
           @click="${this.handleBillingVerificationNextTap}"
         >
           ${this.localize('gcp-billing-action')}
-        </mwc-button>
+        </md-filled-button>
       </span>
       <div class="card">
         <div class="container">
@@ -216,7 +221,7 @@ export class GcpCreateServerApp extends LitElement {
             )}
           </p>
         </div>
-        <mwc-linear-progress indeterminate></mwc-linear-progress>
+        <md-linear-progress indeterminate></md-linear-progress>
       </div>
     </outline-step-view>`;
   }
@@ -230,13 +235,14 @@ export class GcpCreateServerApp extends LitElement {
       <span slot="step-action">
         ${this.isProjectBeingCreated
           ? // TODO: Support canceling server creation.
-            html`<mwc-button outlined fullwidth disabled
-              >${this.localize('gcp-create-server-in-progress')}</mwc-button
+            html`<md-outlined-button class="fullwidth" disabled
+              >${this.localize(
+                'gcp-create-server-in-progress'
+              )}</md-outlined-button
             >`
-          : html`<mwc-button
+          : html`<md-filled-button
+              class="fullwidth"
               id="createServerButton"
-              unelevated
-              fullwidth
               @click="${this.handleProjectSetupNextTap}"
               ?disabled="${!this.isProjectSetupNextEnabled(
                 this.selectedProjectId,
@@ -244,7 +250,7 @@ export class GcpCreateServerApp extends LitElement {
               )}"
             >
               ${this.localize('gcp-create-project')}
-            </mwc-button>`}
+            </md-filled-button>`}
       </span>
       <div class="section">
         <div class="section-header">
@@ -255,13 +261,13 @@ export class GcpCreateServerApp extends LitElement {
         </div>
         <div class="section-content">
           <!-- TODO: Make readonly if project already exists -->
-          <mwc-textfield
+          <md-filled-text-field
             id="projectName"
             .value="${this.selectedProjectId ?? ''}"
             label="${this.localize('gcp-create-server-project-id')}"
             maxLength="100"
             @input="${this.onProjectIdChanged}"
-          ></mwc-textfield>
+          ></md-filled-text-field>
         </div>
       </div>
 
@@ -273,21 +279,23 @@ export class GcpCreateServerApp extends LitElement {
           </div>
         </div>
         <div class="section-content">
-          <mwc-select
+          <md-filled-select
             id="billingAccount"
             .value="${this.selectedBillingAccountId ?? ''}"
-            @selected="${this.onBillingAccountSelected}"
+            @change="${this.onBillingAccountSelected}"
           >
             ${this.billingAccounts.map(billingAccount => {
-              return html`<mwc-list-item value="${billingAccount.id}"
-                >${billingAccount.name}</mwc-list-item
+              return html`<md-select-option value="${billingAccount.id}"
+                ><div slot="headline">
+                  ${billingAccount.name}
+                </div></md-select-option
               >`;
             })}
-          </mwc-select>
+          </md-filled-select>
         </div>
       </div>
       ${this.isProjectBeingCreated
-        ? html`<mwc-linear-progress indeterminate></mwc-linear-progress>`
+        ? html`<md-linear-progress indeterminate></md-linear-progress>`
         : ''}
     </outline-step-view>`;
   }
@@ -459,11 +467,7 @@ export class GcpCreateServerApp extends LitElement {
     this.selectedProjectId = (event.target as HTMLInputElement).value;
   }
   private onBillingAccountSelected(event: Event) {
-    const value = (event.target as HTMLSelectElement).value;
-    // mwc-select reports an empty value while its items are being rendered.
-    if (value) {
-      this.selectedBillingAccountId = value;
-    }
+    this.selectedBillingAccountId = (event.target as HTMLSelectElement).value;
   }
 
   private async onRegionSelected(event: CustomEvent) {

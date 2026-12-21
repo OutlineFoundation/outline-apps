@@ -14,13 +14,12 @@
  * limitations under the License.
  */
 
-import {SingleSelectedEvent} from '@material/mwc-list/mwc-list';
-import '@material/mwc-circular-progress';
-import '@material/mwc-select';
+import type {MdFilledSelect} from '@material/web/all.js';
 
+import '@material/web/all.js';
 import {Localizer} from '@outline/infrastructure/i18n';
 import {html, css, LitElement} from 'lit';
-import {customElement, property, state} from 'lit/decorators.js';
+import {customElement, property, query, state} from 'lit/decorators.js';
 import {Ref, createRef, ref} from 'lit/directives/ref.js';
 
 import './support_form';
@@ -54,7 +53,7 @@ export class ContactView extends LitElement {
         max-width: var(--contact-view-max-width);
       }
 
-      mwc-circular-progress {
+      md-circular-progress {
         left: 50%;
         position: absolute;
         top: 50%;
@@ -65,70 +64,59 @@ export class ContactView extends LitElement {
         margin-top: 0.25rem;
       }
 
-      mwc-select {
+      md-filled-select {
+        --md-filled-select-text-field-container-color: rgba(0, 0, 0, 0.08);
+        --md-filled-select-text-field-input-text-color: var(
+          --outline-text-color
+        );
+        --md-filled-select-text-field-label-text-color: var(
+          --outline-label-color
+        );
+        --md-filled-select-text-field-hover-label-text-color: var(
+          --outline-label-color
+        );
+        --md-filled-select-text-field-trailing-icon-color: var(
+          --outline-text-color
+        );
+        --md-filled-select-text-field-hover-active-indicator-color: var(
+          --outline-text-color
+        );
+
+        margin-top: 16px;
+        max-width: var(--contact-view-max-width);
+        padding: 4px 0;
+        width: 100%;
+      }
+
+      md-filled-select::part(menu) {
+        --md-menu-container-color: var(--outline-background);
+
         /**
-         * The '<app-header-layout>' restricts the stacking context, which means
-         * the select dropdown will get stacked underneath the header.
-         * See https://github.com/PolymerElements/app-layout/issues/279. Setting
+         * The menu is not always rendered in the top layer (it falls back to
+         * fixed positioning where the Popover API is unavailable), in which
+         * case a tall menu can get stacked underneath the app header. Setting
          * a maximum height will make the dropdown small enough to not run into
          * this issue.
          */
-        --mdc-menu-max-height: 200px;
-        --mdc-menu-max-width: min(
-          calc(100vw - calc(var(--outline-gutter) * 4)),
-          var(--contact-view-max-width)
-        );
-        margin-top: 1rem;
-        max-width: var(--contact-view-max-width);
-        width: 100%;
-        --mdc-theme-primary: var(--outline-primary);
-        --mdc-select-ink-color: var(--outline-text-color);
-        --mdc-select-label-ink-color: var(--outline-label-color);
-        --mdc-select-dropdown-icon-color: var(--outline-text-color);
-        --mdc-select-hover-line-color: var(--outline-text-color);
-        --mdc-select-fill-color: rgba(0, 0, 0, 0.08);
-        --mdc-menu-surface-fill-color: var(--outline-card-background);
-        --mdc-theme-surface: var(--outline-card-background);
-        border: 1px solid var(--outline-hairline);
-        border-radius: 4px;
-        padding: 4px 0;
-        margin-top: 16px;
+        max-height: 200px;
       }
 
-      /* Style the dropdown list */
-      mwc-select mwc-menu {
-        --mdc-theme-surface: var(--outline-background);
-      }
-
-      /* Style the list items properly for dark mode */
-      mwc-select mwc-list-item {
-        background-color: var(--outline-background);
-      }
-
-      mwc-list-item {
-        line-height: 1.25rem;
+      md-select-option {
         /**
-         * The default styling of list items that wrap to 3+ lines is bad, and
-         * our items here are quite long and tend to wrap that much. To allow
-         * all lines to take up as much space as they can, we set the height to
-         * "auto", with a min-height of what the height would have been, which
-         * defaults to "48px" (https://www.npmjs.com/package/@material/mwc-menu#css-custom-properties).
+         * Our items here are quite long and tend to wrap to several lines, so
+         * let them grow from the default one-line height.
          */
-        min-height: 48px;
-        --mdc-menu-item-height: auto;
-        padding-bottom: var(--outline-mini-gutter);
-        padding-top: var(--outline-mini-gutter);
-        color: var(--outline-text-color);
-        --mdc-theme-text-primary-on-background: var(--outline-text-color);
-        background-color: var(--outline-background);
-        padding: 8px 16px;
-      }
-
-      mwc-list-item span {
-        white-space: normal;
-        color: var(--outline-text-color);
-        display: block;
-        width: 100%;
+        --md-menu-item-one-line-container-height: 48px;
+        --md-menu-item-top-space: var(--outline-mini-gutter);
+        --md-menu-item-bottom-space: var(--outline-mini-gutter);
+        --md-menu-item-label-text-color: var(--outline-text-color);
+        --md-menu-item-label-text-line-height: 1.25rem;
+        --md-menu-item-selected-container-color: color-mix(
+          in srgb,
+          var(--outline-primary) 12%,
+          transparent
+        );
+        --md-menu-item-selected-label-text-color: var(--outline-text-color);
       }
 
       /* Style links for better visibility in dark mode */
@@ -153,13 +141,22 @@ export class ContactView extends LitElement {
   @state() private selectedIssueType: IssueType = IssueType.GENERAL;
   private formValues: Partial<FormValues> = {};
   private readonly formRef: Ref<SupportForm> = createRef();
+  @query('md-filled-select') private issueSelect: MdFilledSelect;
   @state() private isFormSubmitting = false;
 
-  private selectIssue(e: SingleSelectedEvent) {
-    if (e.detail.index === -1) {
+  private selectIssue(e: Event) {
+    const value = (e.target as MdFilledSelect).value as IssueType;
+    if (!ContactView.ISSUES.includes(value)) {
       return;
     }
-    this.selectedIssueType = ContactView.ISSUES[e.detail.index];
+    this.selectedIssueType = value;
+  }
+
+  protected updated() {
+    // The select copies the selected option's text when the selection is made.
+    // Select it again so that the field follows the option's current text, for
+    // example once the translations have loaded.
+    this.issueSelect?.select(this.selectedIssueType);
   }
 
   reset() {
@@ -202,7 +199,7 @@ export class ContactView extends LitElement {
     if (this.isFormSubmitting) {
       return html`
         <main>
-          <mwc-circular-progress indeterminate></mwc-circular-progress>
+          <md-circular-progress indeterminate></md-circular-progress>
         </main>
       `;
     }
@@ -211,22 +208,22 @@ export class ContactView extends LitElement {
       <main>
         <p class="intro">${this.localize('contact-view-intro')}</p>
 
-        <mwc-select
+        <md-filled-select
+          clamp-menu-width
           .label=${this.localize('contact-view-issue')}
-          ?fixedMenuPosition=${true}
-          @selected="${this.selectIssue}"
+          .value=${this.selectedIssueType}
+          @change=${this.selectIssue}
         >
           ${ContactView.ISSUES.map(value => {
             return html`
-              <mwc-list-item
-                value="${value}"
-                ?selected=${value === this.selectedIssueType}
-              >
-                <span>${this.localize(`contact-view-issue-${value}`)}</span>
-              </mwc-list-item>
+              <md-select-option .value=${value}>
+                <div slot="headline">
+                  ${this.localize(`contact-view-issue-${value}`)}
+                </div>
+              </md-select-option>
             `;
           })}
-        </mwc-select>
+        </md-filled-select>
 
         <support-form
           ${ref(this.formRef)}

@@ -13,8 +13,6 @@
 
 import type {MdFilledTextField} from '@material/web/all.js';
 
-import '@material/mwc-textfield';
-
 import {LitElement, html, css} from 'lit';
 import {customElement, property, state, query} from 'lit/decorators.js';
 import '@material/web/all.js';
@@ -48,16 +46,8 @@ export class ServerRenameDialog extends LitElement {
       text-transform: uppercase;
     }
 
-    mwc-textfield {
-      --mdc-text-field-fill-color: var(--outline-input-bg);
-      --mdc-text-field-ink-color: var(--outline-input-text);
-      --mdc-text-field-label-ink-color: var(--outline-label-color);
-      --mdc-text-field-outlined-idle-border-color: var(--outline-input-border);
-      --mdc-theme-primary: var(--outline-primary);
-      color: var(--outline-input-text);
-      border-radius: 4px;
-      display: block;
-      margin: 0 auto;
+    md-filled-text-field {
+      display: flex;
     }
   `;
 
@@ -69,18 +59,14 @@ export class ServerRenameDialog extends LitElement {
     return html`
       <md-dialog .open=${this.open} @close=${this.handleClose} quick>
         <header slot="headline">${this.localize('server-rename')}</header>
-        <!-- 
-          On older versions of iOS, md-textfield triggers itself indefinitely here,
-          so we must use mwc-textfield
-        -->
-        <mwc-textfield
+        <md-filled-text-field
           slot="content"
           maxLength="100"
-          value="${this.internalServerName}"
+          .value=${this.internalServerName}
           @input=${(e: Event) => {
-            this.internalServerName = (e.target as HTMLInputElement).value;
+            this.internalServerName = (e.target as MdFilledTextField).value;
           }}
-        ></mwc-textfield>
+        ></md-filled-text-field>
         <fieldset slot="actions">
           <md-text-button @click=${this.handleClose}
             >${this.localize('cancel')}</md-text-button

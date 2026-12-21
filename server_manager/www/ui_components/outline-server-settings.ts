@@ -14,17 +14,18 @@
   limitations under the License.
 */
 
-import '@material/mwc-checkbox';
-import '@material/mwc-icon';
-import '@material/mwc-list/mwc-list-item';
-import '@material/mwc-select';
-import '@material/mwc-textfield';
+import '@material/web/checkbox/checkbox.js';
+import '@material/web/icon/icon.js';
+import '@material/web/select/filled-select.js';
+import '@material/web/select/outlined-select.js';
+import '@material/web/select/select-option.js';
+import '@material/web/textfield/filled-text-field.js';
+
+import type {MdCheckbox} from '@material/web/checkbox/checkbox.js';
+import type {MdFilledSelect} from '@material/web/select/filled-select.js';
+import type {MdFilledTextField} from '@material/web/textfield/filled-text-field.js';
 import './if_messages';
 import './outline-validated-input';
-
-import type {Checkbox} from '@material/mwc-checkbox';
-import type {Select} from '@material/mwc-select';
-import type {TextField} from '@material/mwc-textfield';
 
 import {css, html, LitElement, nothing} from 'lit';
 import {customElement, property, query} from 'lit/decorators.js';
@@ -74,9 +75,11 @@ export class OutlineServerSettings extends LitElement {
   @property({attribute: false}) localize: Localizer;
   @property({type: Boolean}) shouldShowExperiments = false;
 
-  @query('#serverNameInput') private serverNameInput: TextField;
-  @query('#defaultDataLimitInput') private defaultDataLimitInput: TextField;
-  @query('#defaultDataLimitUnits') private defaultDataLimitUnits: Select;
+  @query('#serverNameInput') private serverNameInput: MdFilledTextField;
+  @query('#defaultDataLimitInput')
+  private defaultDataLimitInput: MdFilledTextField;
+  @query('#defaultDataLimitUnits')
+  private defaultDataLimitUnits: MdFilledSelect;
 
   private initialName: string;
 
@@ -137,7 +140,7 @@ export class OutlineServerSettings extends LitElement {
           align-items: center;
           border-radius: 2px;
         }
-        .sub-section mwc-icon {
+        .sub-section md-icon {
           margin-inline-end: 16px;
         }
         .selection-container {
@@ -148,7 +151,8 @@ export class OutlineServerSettings extends LitElement {
         .selection-container > .content {
           flex: 4;
         }
-        .selection-container > mwc-select {
+        .selection-container > md-filled-select,
+        .selection-container > md-outlined-select {
           flex: 1;
           max-width: 150px;
         }
@@ -172,10 +176,11 @@ export class OutlineServerSettings extends LitElement {
           align-items: flex-start;
           gap: 8px;
         }
-        .data-limits-input mwc-textfield {
+        .data-limits-input md-filled-text-field {
           width: 136px;
         }
-        .data-limits-input mwc-select {
+        .data-limits-input md-filled-select,
+        .data-limits-input md-outlined-select {
           width: 100px;
         }
         .data-limits-disclaimer {
@@ -199,31 +204,33 @@ export class OutlineServerSettings extends LitElement {
         #serverNameInput {
           width: 60%;
         }
-        mwc-select {
-          --mdc-select-fill-color: transparent;
-          --mdc-select-ink-color: var(--medium-gray);
-          --mdc-select-dropdown-icon-color: var(--medium-gray);
-          --mdc-select-idle-line-color: var(--medium-gray);
-          --mdc-select-hover-line-color: #fff;
-          --mdc-select-outlined-idle-border-color: var(--medium-gray);
-          --mdc-select-outlined-hover-border-color: #fff;
-          --mdc-typography-subtitle1-font-size: 14px;
+        md-filled-select,
+        md-outlined-select {
+          --md-filled-select-text-field-container-color: transparent;
+          --md-sys-color-on-surface: var(--medium-gray);
+          --md-sys-color-on-surface-variant: var(--medium-gray);
+          --md-filled-select-text-field-hover-active-indicator-color: #fff;
+          --md-outlined-select-text-field-outline-color: var(--medium-gray);
+          --md-outlined-select-text-field-hover-outline-color: #fff;
+          --md-filled-select-text-field-input-text-size: 14px;
+          --md-outlined-select-text-field-input-text-size: 14px;
         }
         #data-limits-container .selection-container p {
           margin: 0 0 24px 0;
           width: 80%;
         }
-        mwc-checkbox {
-          --mdc-theme-secondary: var(--primary-green);
-          --mdc-checkbox-unchecked-color: var(--light-gray);
+        md-checkbox {
+          --md-sys-color-primary: var(--primary-green);
+          --md-sys-color-on-surface: var(--light-gray);
+          --md-sys-color-on-surface-variant: var(--light-gray);
         }
         .selection-container.metrics {
           align-items: center;
           justify-content: flex-start;
         }
-        .selection-container.metrics mwc-checkbox {
-          margin-block: -11px;
-          margin-inline: -11px -7px;
+        .selection-container.metrics md-checkbox {
+          margin-block: 0;
+          margin-inline: 0 4px;
         }
         .selection-container.metrics h3 {
           margin: 0;
@@ -304,7 +311,7 @@ export class OutlineServerSettings extends LitElement {
         <div>
           <h3>${this.localize('settings-server-info')}</h3>
           <!-- TODO: consider making this an outline-validated-input -->
-          <mwc-textfield
+          <md-filled-text-field
             id="serverNameInput"
             class="server-name"
             .value=${this.serverName ?? ''}
@@ -313,7 +320,7 @@ export class OutlineServerSettings extends LitElement {
             @input=${this.handleNameInput}
             @keydown=${this.handleNameInputKeyDown}
             @blur=${this.handleNameInputBlur}
-          ></mwc-textfield>
+          ></md-filled-text-field>
           <p class="detail">${this.localize('settings-server-rename')}</p>
           <outline-validated-input
             .editable=${this.isAccessKeyPortEditable}
@@ -348,7 +355,7 @@ export class OutlineServerSettings extends LitElement {
               href="https://github.com/OutlineFoundation/outline-server/tree/master/src/shadowbox#access-keys-management-api"
             >
               <span>${this.localize('management-api-documentation')}</span>
-              <mwc-icon>open_in_new</mwc-icon>
+              <md-icon>open_in_new</md-icon>
             </a>
           </if-messages>
           ${this.renderReadOnlySetting(
@@ -368,32 +375,35 @@ export class OutlineServerSettings extends LitElement {
   private renderDataLimitsSection() {
     return html`
       <div class="setting card-section">
-        <mwc-icon class="setting-icon">perm_data_setting</mwc-icon>
+        <md-icon class="setting-icon">perm_data_setting</md-icon>
         <div id="data-limits-container">
           <div class="selection-container">
             <div class="content">
               <h3>${this.localize('data-limits')}</h3>
               <p>${this.localize('data-limits-description')}</p>
             </div>
-            <mwc-select
-              outlined
-              fixedMenuPosition
+            <md-outlined-select
+              menu-positioning="popover"
               .value=${this.isDefaultDataLimitEnabled ? 'enabled' : 'disabled'}
-              @selected=${this.defaultDataLimitEnabledChanged}
+              @change=${this.defaultDataLimitEnabledChanged}
             >
-              <mwc-list-item value="enabled"
-                >${this.localize('enabled')}</mwc-list-item
+              <md-select-option value="enabled"
+                ><div slot="headline">
+                  ${this.localize('enabled')}
+                </div></md-select-option
               >
-              <mwc-list-item value="disabled"
-                >${this.localize('disabled')}</mwc-list-item
+              <md-select-option value="disabled"
+                ><div slot="headline">
+                  ${this.localize('disabled')}
+                </div></md-select-option
               >
-            </mwc-select>
+            </md-outlined-select>
           </div>
           <div
             class="sub-section data-limits-disclaimer"
             ?hidden=${!this.showFeatureMetricsDisclaimer}
           >
-            <mwc-icon>error_outline</mwc-icon>
+            <md-icon>error_outline</md-icon>
             <p>
               ${unsafeHTML(
                 this.localize(
@@ -410,30 +420,33 @@ export class OutlineServerSettings extends LitElement {
             class="data-limits-input"
             ?hidden=${!this.isDefaultDataLimitEnabled}
           >
-            <mwc-textfield
+            <md-filled-text-field
               id="defaultDataLimitInput"
               .value=${String(this.defaultDataLimit?.value ?? '')}
               label=${this.localize('data-limit-per-key')}
               required
-              autoValidate
               maxLength="9"
               @beforeinput=${restrictInputCharacters(/[0-9]/)}
               @keydown=${this.handleDefaultDataLimitInputKeyDown}
               @blur=${this.requestSetDefaultDataLimit}
-            ></mwc-textfield>
-            <mwc-select
+            ></md-filled-text-field>
+            <md-filled-select
               id="defaultDataLimitUnits"
-              fixedMenuPosition
+              menu-positioning="popover"
               .value=${this.defaultDataLimit?.unit ?? 'GB'}
-              @selected=${this.defaultDataLimitUnitChanged}
+              @change=${this.defaultDataLimitUnitChanged}
             >
-              <mwc-list-item value="MB"
-                >${this.getInternationalizedUnit(1000000)}</mwc-list-item
+              <md-select-option value="MB"
+                ><div slot="headline">
+                  ${this.getInternationalizedUnit(1000000)}
+                </div></md-select-option
               >
-              <mwc-list-item value="GB"
-                >${this.getInternationalizedUnit(1000000000)}</mwc-list-item
+              <md-select-option value="GB"
+                ><div slot="headline">
+                  ${this.getInternationalizedUnit(1000000000)}
+                </div></md-select-option
               >
-            </mwc-select>
+            </md-filled-select>
           </div>
         </div>
       </div>
@@ -443,12 +456,12 @@ export class OutlineServerSettings extends LitElement {
   private renderExperimentsSection() {
     return html`
       <div id="experiments" class="setting card-section">
-        <mwc-icon class="setting-icon">build</mwc-icon>
+        <md-icon class="setting-icon">build</md-icon>
         <div>
           <h3>${this.localize('experiments')}</h3>
           <p>${this.localize('experiments-description')}</p>
           <div class="sub-section">
-            <mwc-icon>error_outline</mwc-icon>
+            <md-icon>error_outline</md-icon>
             <p>
               ${unsafeHTML(
                 this.localize(
@@ -470,13 +483,13 @@ export class OutlineServerSettings extends LitElement {
   private renderMetricsSection() {
     return html`
       <div class="setting card-section">
-        <mwc-icon class="setting-icon">insert_chart</mwc-icon>
+        <md-icon class="setting-icon">insert_chart</md-icon>
         <div>
           <div class="selection-container metrics">
-            <mwc-checkbox
+            <md-checkbox
               .checked=${this.metricsEnabled}
               @change=${this.metricsEnabledChanged}
-            ></mwc-checkbox>
+            ></md-checkbox>
             <h3>${this.localize('settings-metrics-header')}</h3>
           </div>
           <p>
@@ -534,19 +547,19 @@ export class OutlineServerSettings extends LitElement {
   }
 
   private metricsEnabledChanged(event: Event) {
-    this.metricsEnabled = (event.target as Checkbox).checked;
+    this.metricsEnabled = (event.target as MdCheckbox).checked;
     this.fire(
       this.metricsEnabled ? 'EnableMetricsRequested' : 'DisableMetricsRequested'
     );
   }
 
   private defaultDataLimitEnabledChanged(event: Event) {
-    const value = (event.target as Select).value;
+    const value = (event.target as MdFilledSelect).value;
     if (!value) {
       return;
     }
     const enableDataLimit = value === 'enabled';
-    // The event is also fired when the selected item is set from the property.
+    // Selecting the current item again changes nothing.
     if (this.isDefaultDataLimitEnabled === enableDataLimit) {
       return;
     }
@@ -565,7 +578,7 @@ export class OutlineServerSettings extends LitElement {
   }
 
   private defaultDataLimitUnitChanged() {
-    // The event is also fired when the selected item is set from the property.
+    // Selecting the current item again changes nothing.
     if (this.defaultDataLimitUnits.value === this.defaultDataLimit?.unit) {
       return;
     }
@@ -584,7 +597,9 @@ export class OutlineServerSettings extends LitElement {
   }
 
   private requestSetDefaultDataLimit() {
-    if (!this.defaultDataLimitInput.checkValidity()) {
+    const isValid = this.defaultDataLimitInput.checkValidity();
+    this.defaultDataLimitInput.error = !isValid;
+    if (!isValid) {
       return;
     }
     const value = Number(this.defaultDataLimitInput.value);

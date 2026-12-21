@@ -14,8 +14,6 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
-
 import {Localizer} from '@outline/infrastructure/i18n';
 import {css, html, LitElement} from 'lit';
 import {customElement, property} from 'lit/decorators.js';

@@ -14,7 +14,8 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
+import '@material/web/button/filled-button.js';
+import '@material/web/button/text-button.js';
 
 import * as clipboard from 'clipboard-polyfill';
 import {css, html, LitElement, PropertyValues} from 'lit';
@@ -111,15 +112,16 @@ export class OutlineShareDialog extends LitElement {
           margin: 24px 0;
           padding: 0;
         }
-        .button-row mwc-button {
-          --mdc-typography-button-letter-spacing: 0.62px;
+        .button-row md-text-button,
+        .button-row md-filled-button {
+          letter-spacing: 0.62px;
         }
         .copy-button {
-          --mdc-theme-primary: #263238;
-          --mdc-theme-on-primary: #f1f2f3;
+          --md-sys-color-primary: #263238;
+          --md-sys-color-on-primary: #f1f2f3;
         }
         #doneButton {
-          --mdc-theme-primary: #009485;
+          --md-sys-color-primary: #009485;
         }
       `,
     ];
@@ -149,8 +151,8 @@ export class OutlineShareDialog extends LitElement {
           ${this.localize('share-invite-copied')}
         </div>
         <div class="button-row">
-          <mwc-button class="copy-button" unelevated @click=${this.copyInvite}
-            >${this.localize('share-invite-copy')}</mwc-button
+          <md-filled-button class="copy-button" @click=${this.copyInvite}
+            >${this.localize('share-invite-copy')}</md-filled-button
           >
         </div>
 
@@ -159,14 +161,11 @@ export class OutlineShareDialog extends LitElement {
           ${this.localize('share-invite-access-key-copied')}
         </div>
         <div class="button-row">
-          <mwc-button
-            class="copy-button"
-            unelevated
-            @click=${this.copyAccessKey}
-            >${this.localize('share-invite-copy-access-key')}</mwc-button
+          <md-filled-button class="copy-button" @click=${this.copyAccessKey}
+            >${this.localize('share-invite-copy-access-key')}</md-filled-button
           >
-          <mwc-button id="doneButton" @click=${() => this.dialog.close()}
-            >${this.localize('done')}</mwc-button
+          <md-text-button id="doneButton" @click=${() => this.dialog.close()}
+            >${this.localize('done')}</md-text-button
           >
         </div>
       </dialog>

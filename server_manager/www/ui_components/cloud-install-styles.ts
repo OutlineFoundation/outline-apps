@@ -28,22 +28,68 @@ export const COMMON_STYLES = css`
     --border-color: rgba(255, 255, 255, 0.12);
   }
 
-  mwc-button {
-    --mdc-theme-primary: rgba(0, 0, 0, 0.87);
-    --mdc-typography-button-letter-spacing: 0.05em;
-    --mdc-shape-small: 2px;
+  md-text-button,
+  md-outlined-button,
+  md-filled-button {
+    --md-sys-color-primary: rgba(0, 0, 0, 0.87);
+    --md-text-button-container-shape: 2px;
+    --md-outlined-button-container-shape: 2px;
+    --md-filled-button-container-shape: 2px;
+    --md-text-button-container-height: 36px;
+    --md-outlined-button-container-height: 36px;
+    --md-filled-button-container-height: 36px;
+    --md-text-button-leading-space: 8px;
+    --md-text-button-trailing-space: 8px;
+    --md-outlined-button-leading-space: 16px;
+    --md-outlined-button-trailing-space: 16px;
+    --md-filled-button-leading-space: 16px;
+    --md-filled-button-trailing-space: 16px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
   }
 
-  mwc-linear-progress {
-    --mdc-theme-primary: var(--primary-green);
-    --mdc-linear-progress-buffer-color: var(--background-contrast-color);
+  .fullwidth {
     width: 100%;
   }
 
-  mwc-textfield,
-  mwc-textarea,
-  mwc-select {
-    --mdc-theme-primary: var(--primary-green);
+  md-icon-button {
+    /* Icon buttons take the color of the text around them. */
+    --md-sys-color-primary: currentColor;
+    --md-sys-color-on-surface: currentColor;
+    --md-sys-color-on-surface-variant: currentColor;
+  }
+
+  /* Menus are light, whatever the color of the surface they open from. */
+  md-menu,
+  md-filled-select,
+  md-outlined-select {
+    --md-menu-container-color: #fff;
+    --md-menu-container-shape: 4px;
+  }
+
+  md-menu-item,
+  md-select-option {
+    --md-sys-color-on-surface: rgba(0, 0, 0, 0.87);
+    --md-sys-color-on-surface-variant: rgba(0, 0, 0, 0.6);
+    --md-sys-color-secondary-container: rgba(0, 0, 0, 0.08);
+    --md-sys-color-on-secondary-container: rgba(0, 0, 0, 0.87);
+  }
+
+  md-filled-select,
+  md-outlined-select {
+    min-width: 0;
+  }
+
+  md-linear-progress {
+    --md-sys-color-primary: var(--primary-green);
+    --md-linear-progress-track-color: var(--background-contrast-color);
+    width: 100%;
+  }
+
+  md-filled-text-field,
+  md-filled-select,
+  md-outlined-select {
+    --md-sys-color-primary: var(--primary-green);
   }
 
   hr {
@@ -124,7 +170,7 @@ export const COMMON_STYLES = css`
   }
 
   /* Mirror progress indicators for RTL languages */
-  :host(:dir(rtl)) mwc-linear-progress {
+  :host(:dir(rtl)) md-linear-progress {
     transform: scaleX(-1);
   }
 `;

@@ -11,12 +11,13 @@
   limitations under the License.
 */
 
-import '@material/mwc-list/mwc-list-item';
-import '@material/mwc-select';
+import '@material/web/icon/icon.js';
+import '@material/web/select/filled-select.js';
+import '@material/web/select/select-option.js';
 
-import type {Select} from '@material/mwc-select';
+import type {MdFilledSelect} from '@material/web/select/filled-select.js';
 
-import {css, html, LitElement} from 'lit';
+import {css, html, LitElement, nothing} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 
 import {COMMON_STYLES} from './cloud-install-styles';
@@ -40,29 +41,24 @@ export class OutlineLanguagePicker extends LitElement {
     return [
       COMMON_STYLES,
       css`
-        mwc-select {
-          --mdc-select-fill-color: transparent;
-          --mdc-select-ink-color: var(--medium-gray);
-          --mdc-select-dropdown-icon-color: var(--medium-gray);
-          --mdc-select-idle-line-color: var(--medium-gray);
-          --mdc-select-hover-line-color: var(--light-gray);
-          --mdc-typography-subtitle1-font-size: 14px;
+        md-filled-select {
+          --md-filled-select-text-field-container-color: transparent;
+          --md-sys-color-on-surface: var(--medium-gray);
+          --md-sys-color-on-surface-variant: var(--medium-gray);
+          --md-filled-select-text-field-hover-active-indicator-color: var(
+            --light-gray
+          );
+          --md-filled-select-text-field-input-text-size: 14px;
           width: 100%;
         }
-        mwc-list-item {
-          --mdc-typography-subtitle1-font-size: 16px;
+        /* The list of languages is taller than the window. */
+        md-filled-select::part(menu) {
+          max-height: min(400px, 60vh);
         }
-        mwc-list-item[selected] {
+        md-select-option[selected] {
+          --md-menu-item-selected-container-color: transparent;
+          --md-menu-item-selected-label-text-color: var(--primary-green);
           color: var(--primary-green);
-        }
-        /* The check mark is not an element, because mwc-select displays the text content of the
-           selected item. */
-        mwc-list-item[selected]::after {
-          content: 'check';
-          font-family: 'Material Icons';
-          font-size: 24px;
-          margin-inline-start: auto;
-          padding-inline-start: 16px;
         }
       `,
     ];
@@ -70,28 +66,28 @@ export class OutlineLanguagePicker extends LitElement {
 
   render() {
     return html`
-      <mwc-select
-        fixedMenuPosition
-        naturalMenuWidth
+      <md-filled-select
+        menu-positioning="popover"
         .value=${this.selectedLanguage}
-        @selected=${this.languageChanged}
+        @change=${this.languageChanged}
       >
         ${this.languages.map(
           language =>
-            html`<mwc-list-item
+            html`<md-select-option
               value=${language.id}
               ?selected=${language.id === this.selectedLanguage}
-            >
-              ${language.name}
-            </mwc-list-item>`
+              ><div slot="headline">${language.name}</div>
+              ${language.id === this.selectedLanguage
+                ? html`<md-icon slot="end">check</md-icon>`
+                : nothing}</md-select-option
+            >`
         )}
-      </mwc-select>
+      </md-filled-select>
     `;
   }
 
   private languageChanged(event: Event) {
-    const languageCode = (event.target as Select).value;
-    // The event is also fired when the selected language is set from the property.
+    const languageCode = (event.target as MdFilledSelect).value;
     if (!languageCode || languageCode === this.selectedLanguage) {
       return;
     }

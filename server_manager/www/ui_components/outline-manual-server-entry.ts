@@ -14,9 +14,11 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
-import '@material/mwc-icon';
-import '@material/mwc-linear-progress';
+import '@material/web/button/filled-button.js';
+import '@material/web/button/outlined-button.js';
+import '@material/web/icon/icon.js';
+import '@material/web/progress/linear-progress.js';
+
 import './outline-cloud-instructions-view';
 import './outline-step-view';
 import './style.css';
@@ -31,7 +33,7 @@ import type {Localizer} from '../localization';
 const SERVER_CONFIG_PLACEHOLDER =
   '{"apiUrl":"https://xxx.xxx.xxx.xxx:xxxxx/xxxxxxxxxxxxxxxxxxxxxx","certSha256":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}';
 
-const CLOSE_LINK = '<mwc-icon>open_in_new</mwc-icon></a>';
+const CLOSE_LINK = '<md-icon>open_in_new</md-icon></a>';
 
 type CloudProvider = 'generic' | 'aws' | 'gcp';
 
@@ -96,7 +98,7 @@ export class OutlineManualServerEntry extends LitElement {
           line-height: 26px;
         }
         .drop-down,
-        .drop-down mwc-icon {
+        .drop-down md-icon {
           color: #fff;
         }
         .drop-down > * {
@@ -125,8 +127,8 @@ export class OutlineManualServerEntry extends LitElement {
         .section-content-instructions a {
           color: #00bfa5;
         }
-        .section-content-instructions mwc-icon {
-          --mdc-icon-size: 16px;
+        .section-content-instructions md-icon {
+          --md-icon-size: 16px;
           color: #00bfa5;
           margin-inline-start: 4px;
           vertical-align: middle;
@@ -174,18 +176,23 @@ export class OutlineManualServerEntry extends LitElement {
           padding-inline: 60px 24px;
           background-color: var(--background-contrast-color);
         }
-        #button-row mwc-button {
+        #button-row md-outlined-button,
+        #button-row md-filled-button {
           width: 45%;
         }
         #cancelButton {
-          --mdc-theme-primary: var(--light-gray);
-          --mdc-button-outline-color: var(--border-color);
+          --md-sys-color-primary: var(--light-gray);
+          --md-outlined-button-outline-color: var(--border-color);
         }
         #doneButton {
-          --mdc-theme-primary: var(--primary-green);
-          --mdc-theme-on-primary: var(--light-gray);
-          --mdc-button-disabled-fill-color: var(--border-color);
-          --mdc-button-disabled-ink-color: var(--medium-gray);
+          --md-sys-color-primary: var(--primary-green);
+          --md-sys-color-on-primary: var(--light-gray);
+          --md-filled-button-disabled-container-color: var(--border-color);
+          --md-filled-button-disabled-container-opacity: 1;
+          --md-outlined-button-disabled-label-text-color: var(--medium-gray);
+          --md-outlined-button-disabled-label-text-opacity: 1;
+          --md-filled-button-disabled-label-text-color: var(--medium-gray);
+          --md-filled-button-disabled-label-text-opacity: 1;
         }
         #aws-logo {
           vertical-align: top;
@@ -241,21 +248,20 @@ export class OutlineManualServerEntry extends LitElement {
             </div>
           </div>
           <div id="button-row">
-            <mwc-button id="cancelButton" outlined @click=${this.cancelTapped}
-              >${this.localize('cancel')}</mwc-button
+            <md-outlined-button id="cancelButton" @click=${this.cancelTapped}
+              >${this.localize('cancel')}</md-outlined-button
             >
-            <mwc-button
+            <md-filled-button
               id="doneButton"
-              unelevated
               ?disabled=${!this.enableDoneButton}
               @click=${this.doneTapped}
-              >${this.localize('done')}</mwc-button
+              >${this.localize('done')}</md-filled-button
             >
           </div>
-          <mwc-linear-progress
+          <md-linear-progress
             indeterminate
             ?hidden=${!this.showConnection}
-          ></mwc-linear-progress>
+          ></md-linear-progress>
         </div>
       </outline-step-view>
     `;
@@ -269,11 +275,7 @@ export class OutlineManualServerEntry extends LitElement {
         @click=${this.gcpNewFlowTapped}
       >
         <div id="gcp-tag">${this.localize('experimental')}</div>
-        <a
-          >${this.localize('setup-gcp-promo')}<mwc-icon
-            >open_in_new</mwc-icon
-          ></a
-        >
+        <a>${this.localize('setup-gcp-promo')}<md-icon>open_in_new</md-icon></a>
       </div>
       <div class="section">
         <div class="section-header">
@@ -287,10 +289,10 @@ export class OutlineManualServerEntry extends LitElement {
           >
             <img src="images/gcp-logo.svg" />
             <span>${this.localize('manual-server-instructions')}</span>
-            <mwc-icon
+            <md-icon
               >${this.showGcpInstructions
                 ? 'arrow_drop_up'
-                : 'arrow_drop_down'}</mwc-icon
+                : 'arrow_drop_down'}</md-icon
             >
           </div>
         </div>
@@ -380,10 +382,10 @@ export class OutlineManualServerEntry extends LitElement {
           >
             <img id="aws-logo" src="images/aws-logo.svg" />
             <span>${this.localize('manual-server-instructions')}</span>
-            <mwc-icon
+            <md-icon
               >${this.showAwsInstructions
                 ? 'arrow_drop_up'
-                : 'arrow_drop_down'}</mwc-icon
+                : 'arrow_drop_down'}</md-icon
             >
           </div>
         </div>

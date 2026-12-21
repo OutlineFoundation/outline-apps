@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 
-import {TextArea} from '@material/mwc-textarea';
-import {TextField} from '@material/mwc-textfield';
+import type {MdFilledTextField} from '@material/web/all.js';
 
 import {
   fixture,
@@ -28,9 +27,11 @@ import {
 
 import {FormValues, SupportForm} from './index';
 
-async function setValue(el: TextField | TextArea, value: string) {
+async function setValue(el: MdFilledTextField, value: string) {
   await triggerFocusFor(el);
   el.value = value;
+  // Let the form record the value, as it does when the user types it.
+  el.dispatchEvent(new InputEvent('input', {bubbles: true, composed: true}));
   await triggerBlurFor(el);
   el.dispatchEvent(new CustomEvent('blur'));
 }
@@ -50,12 +51,12 @@ describe('SupportForm', () => {
       <support-form .values=${values}></support-form>
     `);
 
-    const emailInput: TextField = el.shadowRoot!.querySelector(
-      'mwc-textfield[name="email"'
+    const emailInput: MdFilledTextField = el.shadowRoot!.querySelector(
+      'md-filled-text-field[name="email"]'
     )!;
     expect(emailInput.value).toBe('foo@bar.com');
-    const descriptionInput: TextArea = el.shadowRoot!.querySelector(
-      'mwc-textarea[name="description"'
+    const descriptionInput: MdFilledTextField = el.shadowRoot!.querySelector(
+      'md-filled-text-field[name="description"]'
     )!;
     expect(descriptionInput.value).toBe('Test Description');
   });
@@ -64,8 +65,8 @@ describe('SupportForm', () => {
     const el: SupportForm = await fixture(html`
       <support-form></support-form>
     `);
-    const emailInput: TextField = el.shadowRoot!.querySelector(
-      'mwc-textfield[name="email"'
+    const emailInput: MdFilledTextField = el.shadowRoot!.querySelector(
+      'md-filled-text-field[name="email"]'
     )!;
     await setValue(emailInput, 'foo@bar.com');
 
@@ -78,7 +79,7 @@ describe('SupportForm', () => {
   it('submit button is disabled by default', async () => {
     const el = await fixture(html` <support-form></support-form> `);
     const submitButton = el.shadowRoot!.querySelectorAll(
-      'mwc-button'
+      'md-text-button'
     )[1] as HTMLElement;
     expect(submitButton.hasAttribute('disabled')).toBeTrue();
   });
@@ -87,8 +88,8 @@ describe('SupportForm', () => {
     const el: SupportForm = await fixture(html`
       <support-form></support-form>
     `);
-    const descriptionInput: TextArea = el.shadowRoot!.querySelector(
-      'mwc-textarea[name="description"'
+    const descriptionInput: MdFilledTextField = el.shadowRoot!.querySelector(
+      'md-filled-text-field[name="description"]'
     )!;
     await setValue(descriptionInput, 'Test Description');
     await nextFrame();
@@ -103,17 +104,17 @@ describe('SupportForm', () => {
     beforeEach(async () => {
       el = await fixture(html` <support-form></support-form> `);
 
-      const emailInput: TextField = el.shadowRoot!.querySelector(
-        'mwc-textfield[name="email"'
+      const emailInput: MdFilledTextField = el.shadowRoot!.querySelector(
+        'md-filled-text-field[name="email"]'
       )!;
       await setValue(emailInput, 'foo@bar.com');
-      const descriptionInput: TextArea = el.shadowRoot!.querySelector(
-        'mwc-textarea[name="description"'
+      const descriptionInput: MdFilledTextField = el.shadowRoot!.querySelector(
+        'md-filled-text-field[name="description"]'
       )!;
       await setValue(descriptionInput, 'Test Description');
 
       submitButton = el.shadowRoot!.querySelectorAll(
-        'mwc-button'
+        'md-text-button'
       )[1] as HTMLElement;
     });
 
@@ -138,7 +139,7 @@ describe('SupportForm', () => {
     const listener = oneEvent(el, 'cancel');
 
     const cancelButton = el.shadowRoot!.querySelectorAll(
-      'mwc-button'
+      'md-text-button'
     )[0] as HTMLElement;
     cancelButton.click();
 

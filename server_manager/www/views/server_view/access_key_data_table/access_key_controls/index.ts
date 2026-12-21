@@ -14,16 +14,18 @@
  * limitations under the License.
  */
 
-import type {IconButton} from '@material/mwc-icon-button';
-import type {Menu} from '@material/mwc-menu';
+import '@material/web/icon/icon.js';
+import '@material/web/iconbutton/icon-button.js';
+import '@material/web/menu/menu-item.js';
+import '@material/web/menu/menu.js';
+
+import type {MdIconButton} from '@material/web/iconbutton/icon-button.js';
+import type {MdMenu} from '@material/web/menu/menu.js';
 
 import {LitElement, html, css, nothing} from 'lit';
 import {customElement, property, query} from 'lit/decorators.js';
 import {gte as versionGreaterThanOrEqualTo} from 'semver';
 
-import '@material/mwc-icon-button';
-import '@material/mwc-icon';
-import '@material/mwc-menu';
 import {type AccessKeyDataTableRow} from '..';
 
 /**
@@ -51,8 +53,8 @@ export class AccessKeyControls extends LitElement {
   @property({type: String}) serverVersion: string =
     SERVER_DATA_LIMITS_SUPPORT_VERSION;
 
-  @query('#menuButton') menuButton: IconButton;
-  @query('#menu') menu: Menu;
+  @query('#menuButton') menuButton: MdIconButton;
+  @query('#menu') menu: MdMenu;
 
   static styles = css`
     :host {
@@ -62,9 +64,28 @@ export class AccessKeyControls extends LitElement {
       flex-grow: 1;
     }
 
-    mwc-icon-button {
-      --mdc-icon-button-size: var(--access-key-controls-button-size);
-      --mdc-icon-size: var(--access-key-controls-icon-size);
+    md-icon-button {
+      --md-icon-button-state-layer-height: var(
+        --access-key-controls-button-size
+      );
+      --md-icon-button-state-layer-width: var(
+        --access-key-controls-button-size
+      );
+      --md-icon-button-icon-size: var(--access-key-controls-icon-size);
+      --md-sys-color-primary: currentColor;
+      --md-sys-color-on-surface: currentColor;
+      --md-sys-color-on-surface-variant: currentColor;
+    }
+
+    md-menu {
+      --md-menu-container-color: #fff;
+      --md-menu-container-shape: 4px;
+    }
+
+    md-menu-item {
+      --md-sys-color-on-surface: rgba(0, 0, 0, 0.87);
+      --md-sys-color-on-surface-variant: rgba(0, 0, 0, 0.6);
+      white-space: nowrap;
     }
 
     .wrapper {
@@ -84,35 +105,43 @@ export class AccessKeyControls extends LitElement {
   render() {
     return html`
       <span class="wrapper">
-        <mwc-icon-button icon="share" @click=${this.share}></mwc-icon-button>
+        <md-icon-button @click=${this.share}
+          ><md-icon>share</md-icon></md-icon-button
+        >
         <span class="menu-wrapper">
-          <mwc-icon-button
-            icon="more_vert"
+          <md-icon-button
             id="menuButton"
             @click=${() => {
-              this.menu.anchor = this.menuButton;
+              this.menu.anchorElement = this.menuButton;
               this.menu.show();
             }}
-          ></mwc-icon-button>
-          <mwc-menu id="menu">
-            <mwc-list-item @click=${this.editName} graphic="icon">
-              <mwc-icon slot="graphic">create</mwc-icon>
-              ${this.localize('server-access-key-rename')}
-            </mwc-list-item>
-            <mwc-list-item @click=${this.delete} graphic="icon">
-              <mwc-icon slot="graphic">delete</mwc-icon>
-              ${this.localize('remove')}
-            </mwc-list-item>
+            ><md-icon>more_vert</md-icon></md-icon-button
+          >
+          <md-menu id="menu" positioning="popover">
+            <md-menu-item @click=${this.editName}
+              ><md-icon slot="start">create</md-icon>
+              <div slot="headline">
+                ${this.localize('server-access-key-rename')}
+              </div></md-menu-item
+            >
+            <md-menu-item @click=${this.delete}
+              ><md-icon slot="start">delete</md-icon>
+              <div slot="headline">
+                ${this.localize('remove')}
+              </div></md-menu-item
+            >
             ${versionGreaterThanOrEqualTo(
               this.serverVersion,
               SERVER_DATA_LIMITS_SUPPORT_VERSION
             )
-              ? html`<mwc-list-item @click=${this.editDataLimit} graphic="icon">
-                  <mwc-icon slot="graphic">perm_data_setting</mwc-icon>
-                  ${this.localize('data-limit')}
-                </mwc-list-item>`
+              ? html`<md-menu-item @click=${this.editDataLimit}
+                  ><md-icon slot="start">perm_data_setting</md-icon>
+                  <div slot="headline">
+                    ${this.localize('data-limit')}
+                  </div></md-menu-item
+                >`
               : nothing}
-          </mwc-menu>
+          </md-menu>
         </span>
       </span>
     `;

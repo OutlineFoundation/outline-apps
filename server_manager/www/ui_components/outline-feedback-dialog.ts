@@ -14,15 +14,13 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
-import '@material/mwc-list/mwc-list-item';
-import '@material/mwc-select';
-import '@material/mwc-textarea';
-import '@material/mwc-textfield';
+import '@material/web/button/text-button.js';
+import '@material/web/select/filled-select.js';
+import '@material/web/select/select-option.js';
+import '@material/web/textfield/filled-text-field.js';
 
-import type {Select} from '@material/mwc-select';
-import type {TextArea} from '@material/mwc-textarea';
-import type {TextField} from '@material/mwc-textfield';
+import type {MdFilledSelect} from '@material/web/select/filled-select.js';
+import type {MdFilledTextField} from '@material/web/textfield/filled-text-field.js';
 
 import {css, html, LitElement} from 'lit';
 import {customElement, property, query, state} from 'lit/decorators.js';
@@ -74,10 +72,10 @@ export class OutlineFeedbackDialog extends LitElement {
   @state() private hasEnteredEmail = false;
 
   @query('#dialog') private dialog: HTMLDialogElement;
-  @query('#feedbackCategory') private feedbackCategory: Select;
-  @query('#cloudProvider') private cloudProvider: Select;
-  @query('#userEmail') private userEmail: TextField;
-  @query('#userFeedback') private userFeedback: TextArea;
+  @query('#feedbackCategory') private feedbackCategory: MdFilledSelect;
+  @query('#cloudProvider') private cloudProvider: MdFilledSelect;
+  @query('#userEmail') private userEmail: MdFilledTextField;
+  @query('#userFeedback') private userFeedback: MdFilledTextField;
 
   static get styles() {
     return [
@@ -98,21 +96,20 @@ export class OutlineFeedbackDialog extends LitElement {
         p.disclaimer {
           font-size: 12px;
         }
-        mwc-select,
-        mwc-textfield,
-        mwc-textarea {
-          --mdc-select-fill-color: transparent;
-          --mdc-text-field-fill-color: transparent;
+        md-filled-select,
+        md-filled-text-field {
+          --md-filled-select-text-field-container-color: transparent;
+          --md-filled-text-field-container-color: transparent;
           width: 100%;
         }
-        mwc-textarea {
-          --mdc-text-field-fill-color: #eee;
+        md-filled-text-field[type='textarea'] {
+          --md-filled-text-field-container-color: #eee;
         }
         .installationFailed #feedbackCategory {
           display: none;
         }
-        .installationFailed mwc-textarea {
-          --mdc-text-field-fill-color: #eceff1;
+        .installationFailed md-filled-text-field[type='textarea'] {
+          --md-filled-text-field-container-color: #eceff1;
           margin-top: 1em;
         }
       `,
@@ -135,47 +132,49 @@ export class OutlineFeedbackDialog extends LitElement {
           <p id="feedbackExplanation" ?hidden=${!this.isInstallationFailure}>
             ${this.feedbackExplanation}
           </p>
-          <mwc-select
+          <md-filled-select
             id="feedbackCategory"
-            fixedMenuPosition
-            @selected=${this.feedbackCategoryChanged}
+            menu-positioning="popover"
+            @change=${this.feedbackCategoryChanged}
           >
             ${FEEDBACK_CATEGORIES.map(
               (category, index) =>
-                html`<mwc-list-item value=${index}
-                  >${this.localize(category)}</mwc-list-item
+                html`<md-select-option value=${index}
+                  ><div slot="headline">
+                    ${this.localize(category)}
+                  </div></md-select-option
                 >`
             )}
-          </mwc-select>
-          <mwc-select
+          </md-filled-select>
+          <md-filled-select
             id="cloudProvider"
-            fixedMenuPosition
+            menu-positioning="popover"
             label=${this.localize('feedback-cloud-provider')}
             ?hidden=${!this.shouldShowCloudProvider}
           >
             ${cloudProviders.map(
               cloudProvider =>
-                html`<mwc-list-item value=${cloudProvider}
-                  >${cloudProvider}</mwc-list-item
+                html`<md-select-option value=${cloudProvider}
+                  ><div slot="headline">${cloudProvider}</div></md-select-option
                 >`
             )}
-          </mwc-select>
-          <mwc-textfield
+          </md-filled-select>
+          <md-filled-text-field
             id="userEmail"
             type="text"
             placeholder=${this.localize('feedback-email')}
             @input=${this.userEmailValueChanged}
-          ></mwc-textfield>
+          ></md-filled-text-field>
           <p class="disclaimer" ?hidden=${!this.shouldShowLanguageDisclaimer}>
             ${this.localize('feedback-disclaimer')}
           </p>
-          <mwc-textarea
+          <md-filled-text-field
+            type="textarea"
             id="userFeedback"
             label=${this.localize('feedback-label')}
             rows="4"
-            validationMessage=${this.localize('feedback-error')}
             @input=${() => this.setFeedbackMissing(false)}
-          ></mwc-textarea>
+          ></md-filled-text-field>
           <p>
             ${unsafeHTML(
               this.localize(
@@ -189,11 +188,11 @@ export class OutlineFeedbackDialog extends LitElement {
           </p>
         </div>
         <p class="buttons">
-          <mwc-button @click=${() => this.dialog.close()}
-            >${this.localize('cancel')}</mwc-button
+          <md-text-button @click=${() => this.dialog.close()}
+            >${this.localize('cancel')}</md-text-button
           >
-          <mwc-button autofocus @click=${this.submitTappedHandler}
-            >${this.localize('feedback-submit')}</mwc-button
+          <md-text-button @click=${this.submitTappedHandler}
+            >${this.localize('feedback-submit')}</md-text-button
           >
         </p>
       </dialog>
@@ -218,20 +217,16 @@ export class OutlineFeedbackDialog extends LitElement {
     this.hasEnteredEmail = false;
     this.dialog.showModal();
 
-    // The selects can only lay themselves out, and so display their value, once they are visible.
     await this.updateComplete;
-    this.feedbackCategory.select(
-      showInstallationFailed ? INSTALLATION_CATEGORY : GENERAL_CATEGORY
-    );
-    this.cloudProvider.select(-1);
+    this.selectedCategory = showInstallationFailed
+      ? INSTALLATION_CATEGORY
+      : GENERAL_CATEGORY;
+    this.feedbackCategory.selectIndex(this.selectedCategory);
+    this.cloudProvider.reset();
     this.userEmail.value = '';
     this.userFeedback.value = prepopulatedMessage || '';
     // Hide the error message of a previous attempt to submit empty feedback.
     this.setFeedbackMissing(false);
-    await Promise.all([
-      this.feedbackCategory.layout(),
-      this.cloudProvider.layout(),
-    ]);
   }
 
   private get shouldShowCloudProvider() {
@@ -274,19 +269,20 @@ export class OutlineFeedbackDialog extends LitElement {
 
   /** Shows or hides the error message that asks the user to enter their feedback. */
   private setFeedbackMissing(isMissing: boolean) {
-    this.userFeedback.setCustomValidity(
-      isMissing ? this.localize('feedback-error') : ''
-    );
-    this.userFeedback.reportValidity();
+    this.userFeedback.error = isMissing;
+    this.userFeedback.errorText = isMissing
+      ? this.localize('feedback-error')
+      : '';
   }
 
   private userEmailValueChanged() {
     this.hasEnteredEmail = !!this.userEmail.value;
   }
 
-  private feedbackCategoryChanged(event: CustomEvent<{index: number}>) {
-    if (event.detail.index >= 0) {
-      this.selectedCategory = event.detail.index;
+  private feedbackCategoryChanged() {
+    const index = this.feedbackCategory.selectedIndex;
+    if (index >= 0) {
+      this.selectedCategory = index;
     }
   }
 }

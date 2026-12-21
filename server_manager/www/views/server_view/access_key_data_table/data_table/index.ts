@@ -17,7 +17,7 @@
 import {css, html, LitElement, TemplateResult, nothing} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 
-import '@material/mwc-icon';
+import '@material/web/icon/icon.js';
 import '../../icon_tooltip';
 
 /**
@@ -190,7 +190,7 @@ export class DataTable<T extends object> extends LitElement {
       /* ensure the header covers content when it sticks */
       z-index: 1;
 
-      --mdc-icon-size: var(--data-table-header-icon-size);
+      --md-icon-size: var(--data-table-header-icon-size);
     }
 
     th > icon-tooltip {
@@ -198,8 +198,8 @@ export class DataTable<T extends object> extends LitElement {
       --icon-tooltip-button-size: 1.6rem;
     }
 
-    th > mwc-icon {
-      --mdc-icon-size: var(--data-table-header-icon-size);
+    th > md-icon {
+      --md-icon-size: var(--data-table-header-icon-size);
     }
 
     th:first-child {
@@ -331,10 +331,10 @@ export class DataTable<T extends object> extends LitElement {
 
     switch (this.sortDirection) {
       case DataTableSortDirection.ASCENDING:
-        sortIcon = html`<mwc-icon>arrow_upward</mwc-icon>`;
+        sortIcon = html`<md-icon>arrow_upward</md-icon>`;
         break;
       case DataTableSortDirection.DESCENDING:
-        sortIcon = html`<mwc-icon>arrow_downward</mwc-icon>`;
+        sortIcon = html`<md-icon>arrow_downward</md-icon>`;
         break;
       case DataTableSortDirection.NONE:
       default:

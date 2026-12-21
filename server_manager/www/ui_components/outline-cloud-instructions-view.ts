@@ -14,7 +14,7 @@
   limitations under the License.
 */
 
-import '@material/mwc-icon';
+import '@material/web/icon/icon.js';
 
 import {css, html, LitElement} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
@@ -50,8 +50,8 @@ export class OutlineCloudInstructionsView extends LitElement {
         .showme:hover {
           cursor: pointer;
         }
-        .showme mwc-icon {
-          --mdc-icon-size: 16px;
+        .showme md-icon {
+          --md-icon-size: 16px;
           margin-inline-start: 8px;
           vertical-align: middle;
         }
@@ -72,7 +72,7 @@ export class OutlineCloudInstructionsView extends LitElement {
           align-items: center;
           cursor: pointer;
         }
-        .overlay mwc-icon {
+        .overlay md-icon {
           color: #fff;
         }
         .overlay:hover {
@@ -93,13 +93,13 @@ export class OutlineCloudInstructionsView extends LitElement {
         <div class="header">
           <div class="title">${this.heading}</div>
           <div class="showme" @click=${this.openImage}>
-            ${this.localize('manual-server-show-me')}<mwc-icon
-              >open_in_new</mwc-icon
+            ${this.localize('manual-server-show-me')}<md-icon
+              >open_in_new</md-icon
             >
           </div>
         </div>
         <div class="thumbnail overlay" @click=${this.openImage}>
-          <mwc-icon>open_in_new</mwc-icon>
+          <md-icon>open_in_new</md-icon>
         </div>
         <img class="thumbnail" src=${this.thumbnailPath} />
         <div class="instructions">

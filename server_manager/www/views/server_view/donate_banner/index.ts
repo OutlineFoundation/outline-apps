@@ -17,8 +17,8 @@
 import {LitElement, html, css} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 
-import '@material/mwc-icon';
-import '@material/mwc-icon-button';
+import '@material/web/icon/icon.js';
+import '@material/web/iconbutton/icon-button.js';
 
 export const DONATE_BANNER_DISMISS_EVENT = 'DonateBannerDismissed';
 
@@ -62,8 +62,8 @@ export class DonateBanner extends LitElement {
       gap: 1rem;
     }
 
-    .content > mwc-icon {
-      --mdc-icon-size: 1.5rem;
+    .content > md-icon {
+      --md-icon-size: 1.5rem;
       color: var(--primary-green);
       flex-shrink: 0;
     }
@@ -83,13 +83,14 @@ export class DonateBanner extends LitElement {
       text-decoration: underline;
     }
 
-    a > mwc-icon {
-      --mdc-icon-size: 1rem;
+    a > md-icon {
+      --md-icon-size: 1rem;
     }
 
-    mwc-icon-button {
-      --mdc-icon-button-size: 2rem;
-      --mdc-icon-size: 1.25rem;
+    md-icon-button {
+      --md-icon-button-state-layer-height: 2rem;
+      --md-icon-button-state-layer-width: 2rem;
+      --md-icon-size: 1.25rem;
       flex-shrink: 0;
     }
 
@@ -109,18 +110,18 @@ export class DonateBanner extends LitElement {
     return html`
       <aside>
         <div class="content">
-          <mwc-icon>favorite</mwc-icon>
+          <md-icon>favorite</md-icon>
           <span class="message">${this.localize('donate-prompt')}</span>
           <a href="${this.link}" @click=${this.dismiss}>
             <span>${this.localize('nav-donate')}</span>
-            <mwc-icon>open_in_new</mwc-icon>
+            <md-icon>open_in_new</md-icon>
           </a>
         </div>
-        <mwc-icon-button
-          icon="close"
+        <md-icon-button
           aria-label="${this.localize('close')}"
           @click=${this.dismiss}
-        ></mwc-icon-button>
+          ><md-icon>close</md-icon></md-icon-button
+        >
       </aside>
     `;
   }
