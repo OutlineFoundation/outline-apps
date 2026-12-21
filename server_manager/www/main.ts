@@ -113,7 +113,7 @@ function sortLanguageDefsByName(languageDefs: LanguageDef[]) {
   });
 }
 
-document.addEventListener('WebComponentsReady', () => {
+async function main() {
   // Parse URL query params.
   const params = new URL(document.URL).searchParams;
   const debugMode = params.get('outlineDebugMode') === 'true';
@@ -138,11 +138,19 @@ document.addEventListener('WebComponentsReady', () => {
 
   const filteredLanguageDefs = Object.values(SUPPORTED_LANGUAGES);
   appRoot.supportedLanguages = sortLanguageDefsByName(filteredLanguageDefs);
-  appRoot.setLanguage(language.string(), languageDirection);
+  // The app drives the components that app-root renders, so wait for them.
+  await appRoot.updateComplete;
+  void appRoot.setLanguage(language.string());
   new App(
     appRoot,
     version,
     new ManualServerRepository('manualServers'),
     cloudAccounts
   ).start();
-});
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => void main());
+} else {
+  void main();
+}

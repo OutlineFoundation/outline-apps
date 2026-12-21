@@ -12,10 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import '@polymer/paper-dropdown-menu/paper-dropdown-menu';
-import '@polymer/paper-listbox/paper-listbox';
-import '@polymer/paper-input/paper-input';
-import '@polymer/paper-item/paper-item';
+import '@material/mwc-button';
+import '@material/mwc-linear-progress';
+import '@material/mwc-list/mwc-list-item';
+import '@material/mwc-select';
+import '@material/mwc-textfield';
 
 import './ui_components/outline-step-view';
 import './ui_components/outline-region-picker-step';
@@ -54,8 +55,28 @@ export class GcpCreateServerApp extends LitElement {
     return [
       COMMON_STYLES,
       css`
-        :host {
-          --paper-input-container-input-color: var(--medium-gray);
+        mwc-textfield,
+        mwc-select {
+          --mdc-text-field-fill-color: transparent;
+          --mdc-select-fill-color: transparent;
+          --mdc-text-field-ink-color: var(--medium-gray);
+          --mdc-select-ink-color: var(--medium-gray);
+          --mdc-text-field-label-ink-color: var(--medium-gray);
+          --mdc-select-label-ink-color: var(--medium-gray);
+          --mdc-text-field-idle-line-color: var(--medium-gray);
+          --mdc-select-idle-line-color: var(--medium-gray);
+          --mdc-text-field-hover-line-color: var(--light-gray);
+          --mdc-select-hover-line-color: var(--light-gray);
+          --mdc-select-dropdown-icon-color: var(--medium-gray);
+        }
+        .card {
+          background: var(--background-contrast-color);
+          border-radius: 2px;
+          box-shadow:
+            0 0 2px 0 rgba(0, 0, 0, 0.14),
+            0 2px 2px 0 rgba(0, 0, 0, 0.12),
+            0 1px 3px 0 rgba(0, 0, 0, 0.2);
+          display: block;
         }
         .container {
           display: flex;
@@ -115,8 +136,8 @@ export class GcpCreateServerApp extends LitElement {
           line-height: 26px;
         }
         @media (min-width: 1025px) {
-          paper-card {
-            /* Set min with for the paper-card to grow responsively. */
+          .card {
+            /* Set min width for the card to grow responsively. */
             min-width: 600px;
           }
         }
@@ -131,16 +152,12 @@ export class GcpCreateServerApp extends LitElement {
         #billingAccount {
           width: 250px;
         }
-        paper-button {
-          background: var(--primary-green);
-          color: var(--light-gray);
-          width: 100%;
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          border-radius: 2px;
-        }
-        paper-button[disabled] {
-          color: var(--medium-gray);
-          background: transparent;
+        mwc-button {
+          --mdc-theme-primary: var(--primary-green);
+          --mdc-theme-on-primary: var(--light-gray);
+          --mdc-button-disabled-fill-color: transparent;
+          --mdc-button-disabled-ink-color: var(--medium-gray);
+          --mdc-button-disabled-outline-color: var(--border-color);
         }
       `,
     ];
@@ -175,14 +192,16 @@ export class GcpCreateServerApp extends LitElement {
         )}
       </span>
       <span slot="step-action">
-        <paper-button
+        <mwc-button
           id="billingPageAction"
-          @tap="${this.handleBillingVerificationNextTap}"
+          unelevated
+          fullwidth
+          @click="${this.handleBillingVerificationNextTap}"
         >
           ${this.localize('gcp-billing-action')}
-        </paper-button>
+        </mwc-button>
       </span>
-      <paper-card class="card">
+      <div class="card">
         <div class="container">
           <img src="images/do_oauth_billing.svg" />
           <p>
@@ -197,8 +216,8 @@ export class GcpCreateServerApp extends LitElement {
             )}
           </p>
         </div>
-        <paper-progress indeterminate></paper-progress>
-      </paper-card>
+        <mwc-linear-progress indeterminate></mwc-linear-progress>
+      </div>
     </outline-step-view>`;
   }
 
@@ -211,19 +230,21 @@ export class GcpCreateServerApp extends LitElement {
       <span slot="step-action">
         ${this.isProjectBeingCreated
           ? // TODO: Support canceling server creation.
-            html`<paper-button disabled="true"
-              >${this.localize('gcp-create-server-in-progress')}</paper-button
+            html`<mwc-button outlined fullwidth disabled
+              >${this.localize('gcp-create-server-in-progress')}</mwc-button
             >`
-          : html`<paper-button
+          : html`<mwc-button
               id="createServerButton"
-              @tap="${this.handleProjectSetupNextTap}"
+              unelevated
+              fullwidth
+              @click="${this.handleProjectSetupNextTap}"
               ?disabled="${!this.isProjectSetupNextEnabled(
                 this.selectedProjectId,
                 this.selectedBillingAccountId
               )}"
             >
               ${this.localize('gcp-create-project')}
-            </paper-button>`}
+            </mwc-button>`}
       </span>
       <div class="section">
         <div class="section-header">
@@ -234,14 +255,13 @@ export class GcpCreateServerApp extends LitElement {
         </div>
         <div class="section-content">
           <!-- TODO: Make readonly if project already exists -->
-          <paper-input
+          <mwc-textfield
             id="projectName"
-            value="${this.selectedProjectId}"
+            .value="${this.selectedProjectId ?? ''}"
             label="${this.localize('gcp-create-server-project-id')}"
-            always-float-label=""
-            maxlength="100"
-            @value-changed="${this.onProjectIdChanged}"
-          ></paper-input>
+            maxLength="100"
+            @input="${this.onProjectIdChanged}"
+          ></mwc-textfield>
         </div>
       </div>
 
@@ -253,28 +273,21 @@ export class GcpCreateServerApp extends LitElement {
           </div>
         </div>
         <div class="section-content">
-          <paper-dropdown-menu
+          <mwc-select
             id="billingAccount"
-            no-label-float=""
-            horizontal-align="left"
+            .value="${this.selectedBillingAccountId ?? ''}"
+            @selected="${this.onBillingAccountSelected}"
           >
-            <paper-listbox
-              slot="dropdown-content"
-              selected="${this.selectedBillingAccountId}"
-              attr-for-selected="name"
-              @selected-changed="${this.onBillingAccountSelected}"
-            >
-              ${this.billingAccounts.map(billingAccount => {
-                return html`<paper-item name="${billingAccount.id}"
-                  >${billingAccount.name}</paper-item
-                >`;
-              })}
-            </paper-listbox>
-          </paper-dropdown-menu>
+            ${this.billingAccounts.map(billingAccount => {
+              return html`<mwc-list-item value="${billingAccount.id}"
+                >${billingAccount.name}</mwc-list-item
+              >`;
+            })}
+          </mwc-select>
         </div>
       </div>
       ${this.isProjectBeingCreated
-        ? html`<paper-progress indeterminate="" class="slow"></paper-progress>`
+        ? html`<mwc-linear-progress indeterminate></mwc-linear-progress>`
         : ''}
     </outline-step-view>`;
   }
@@ -442,11 +455,15 @@ export class GcpCreateServerApp extends LitElement {
     );
   }
 
-  private onProjectIdChanged(event: CustomEvent) {
-    this.selectedProjectId = event.detail.value;
+  private onProjectIdChanged(event: Event) {
+    this.selectedProjectId = (event.target as HTMLInputElement).value;
   }
-  private onBillingAccountSelected(event: CustomEvent) {
-    this.selectedBillingAccountId = event.detail.value;
+  private onBillingAccountSelected(event: Event) {
+    const value = (event.target as HTMLSelectElement).value;
+    // mwc-select reports an empty value while its items are being rendered.
+    if (value) {
+      this.selectedBillingAccountId = value;
+    }
   }
 
   private async onRegionSelected(event: CustomEvent) {

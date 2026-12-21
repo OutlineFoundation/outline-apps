@@ -13,43 +13,53 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/neon-animation/animations/slide-down-animation';
-import '@polymer/neon-animation/animations/slide-from-bottom-animation';
-import '@polymer/paper-button/paper-button';
-import '@polymer/paper-dialog/paper-dialog';
 
-import type {PaperDialogElement} from '@polymer/paper-dialog/paper-dialog';
-import type {PolymerElementProperties} from '@polymer/polymer/interfaces';
-import {DirMixin} from '@polymer/polymer/lib/mixins/dir-mixin';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
-import {PolymerElement} from '@polymer/polymer/polymer-element';
+import '@material/mwc-button';
 
-class OutlineSurveyDialog extends DirMixin(PolymerElement) {
-  static get template() {
-    return html`
-      <style include="cloud-install-styles"></style>
-      <style>
+import {css, html, LitElement} from 'lit';
+import {customElement, property, query, state} from 'lit/decorators.js';
+
+import {COMMON_STYLES} from './cloud-install-styles';
+import type {Localizer} from '../localization';
+
+/** Invites the user to take a survey, from the bottom corner of the window. */
+@customElement('outline-survey-dialog')
+export class OutlineSurveyDialog extends LitElement {
+  @property({attribute: false}) localize: Localizer;
+
+  @state() private surveyTitle = '';
+  @state() private surveyLink = '';
+
+  @query('#dialog') private dialog: HTMLDialogElement;
+
+  static get styles() {
+    return [
+      COMMON_STYLES,
+      css`
         :host {
           position: fixed;
           bottom: 0px;
+          inset-inline-end: 0px;
         }
-        /* rtl:begin:ignore */
-        /* RTLCSS incorrectly adds a :host selector when converting this rule. */
-        :host(:dir(ltr)) {
-          right: 0px;
+        @keyframes slide-from-bottom {
+          from {
+            transform: translateY(100%);
+          }
+          to {
+            transform: none;
+          }
         }
-        :host(:dir(rtl)) {
-          left: 0px;
-        }
-        /* rtl:end:ignore */
         #dialog {
+          animation: slide-from-bottom 0.5s;
           margin: 0 24px 24px 24px;
           border-radius: 2px;
+          position: static;
         }
         #container {
           display: flex;
         }
         #content {
+          padding: 0;
           width: 100%;
         }
         #button-container {
@@ -61,11 +71,10 @@ class OutlineSurveyDialog extends DirMixin(PolymerElement) {
         }
         img {
           height: 32px;
-          margin-right: 24px;
+          margin-inline-end: 24px;
         }
-        paper-button {
-          padding: 1em 0;
-          margin: 0;
+        mwc-button {
+          --mdc-button-horizontal-padding: 0;
         }
         hr {
           margin: 12px 0;
@@ -75,56 +84,41 @@ class OutlineSurveyDialog extends DirMixin(PolymerElement) {
           font-size: 11px;
           line-height: 14px;
         }
-      </style>
-      <paper-dialog
-        id="dialog"
-        vertical-align="bottom"
-        no-cancel-on-outside-click=""
-        entry-animation="slide-from-bottom-animation"
-        exit-animation="slide-down-animation"
-      >
+      `,
+    ];
+  }
+
+  render() {
+    return html`
+      <dialog id="dialog">
         <div id="container">
           <img id="outlineLogo" src="images/manager-profile-2x.png" />
           <div id="content">
-            <h3>[[title]]</h3>
+            <h3>${this.surveyTitle}</h3>
             <div id="button-container">
-              <paper-button dialog-dismiss="" noink="">
-                [[localize('survey-decline')]]
-              </paper-button>
-              <paper-button dialog-confirm="" autofocus="" noink="">
-                <a href="[[surveyLink]]">[[localize('survey-go-to-survey')]]</a>
-              </paper-button>
+              <mwc-button @click=${() => this.dialog.close()}>
+                ${this.localize('survey-decline')}
+              </mwc-button>
+              <a href=${this.surveyLink} @click=${() => this.dialog.close()}>
+                <mwc-button autofocus>
+                  ${this.localize('survey-go-to-survey')}
+                </mwc-button>
+              </a>
             </div>
           </div>
         </div>
         <div id="disclaimer">
           <hr />
-          <p>[[localize('survey-disclaimer')]]</p>
+          <p>${this.localize('survey-disclaimer')}</p>
         </div>
-      </paper-dialog>
+      </dialog>
     `;
   }
 
-  static get is() {
-    return 'outline-survey-dialog';
-  }
-
-  static get properties(): PolymerElementProperties {
-    return {
-      localize: Function,
-      surveyLink: String,
-      title: String,
-    };
-  }
-
-  surveyLink: string;
-
   open(title: string, surveyLink: string) {
-    this.title = title;
+    this.surveyTitle = title;
     this.surveyLink = surveyLink;
-    const dialog = this.$.dialog as PaperDialogElement;
-    dialog.horizontalAlign = this.dir === 'ltr' ? 'left' : 'right';
-    dialog.open();
+    // The dialog does not block the rest of the app.
+    this.dialog.show();
   }
 }
-customElements.define(OutlineSurveyDialog.is, OutlineSurveyDialog);

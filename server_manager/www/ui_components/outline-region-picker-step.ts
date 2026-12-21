@@ -13,9 +13,10 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/paper-button/paper-button';
-import '@polymer/paper-progress/paper-progress';
+import '@material/mwc-button';
 import '@material/mwc-checkbox';
+import '@material/mwc-icon';
+import '@material/mwc-linear-progress';
 import './outline-step-view';
 import './if_messages';
 
@@ -98,11 +99,11 @@ export class OutlineRegionPicker extends LitElement {
           line-height: 19px;
           text-transform: uppercase;
         }
-        paper-button {
-          background: var(--primary-green);
-          color: #fff;
-          text-align: center;
-          font-size: 14px;
+        mwc-button {
+          --mdc-theme-primary: var(--primary-green);
+          --mdc-theme-on-primary: #fff;
+          --mdc-button-disabled-fill-color: rgba(255, 255, 255, 0.12);
+          --mdc-button-disabled-ink-color: var(--medium-gray);
         }
         .flag {
           width: 100%;
@@ -167,10 +168,10 @@ export class OutlineRegionPicker extends LitElement {
           padding-top: 12px;
           width: 100%;
         }
-        .callout iron-icon {
-          --iron-icon-fill-color: white;
+        .callout mwc-icon {
+          --mdc-icon-size: 48px;
+          color: white;
           margin-top: 12px;
-          width: 48px;
         }
         .callout-content {
           display: flex;
@@ -183,7 +184,7 @@ export class OutlineRegionPicker extends LitElement {
           font-weight: bold;
           display: flex;
           align-items: center;
-          margin-left: -16px;
+          margin-inline-start: -11px;
         }
         .callout-content p {
           color: var(--light-gray);
@@ -246,7 +247,7 @@ export class OutlineRegionPicker extends LitElement {
               .localize=${this.localize}
             >
               <div class="callout">
-                <iron-icon icon="editor:insert-chart"></iron-icon>
+                <mwc-icon>insert_chart</mwc-icon>
                 <div class="callout-content">
                   <label>
                     <mwc-checkbox
@@ -264,23 +265,21 @@ export class OutlineRegionPicker extends LitElement {
             </if-messages>
           </div>
           <div class="card-content-row">
-            <paper-button
+            <mwc-button
               id="createServerButton"
-              @tap="${this._handleCreateServerTap}"
+              unelevated
+              @click="${this._handleCreateServerTap}"
               ?disabled="${!this._isCreateButtonEnabled(
                 this.isServerBeingCreated,
                 this.selectedIndex
               )}"
             >
               ${this.localize('region-setup')}
-            </paper-button>
+            </mwc-button>
           </div>
         </div>
         ${this.isServerBeingCreated
-          ? html`<paper-progress
-              indeterminate=""
-              class="slow"
-            ></paper-progress>`
+          ? html`<mwc-linear-progress indeterminate></mwc-linear-progress>`
           : ''}
       </outline-step-view>
     `;

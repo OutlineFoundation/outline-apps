@@ -24,11 +24,6 @@ const OUTPUT_BASE = path.resolve(
   '../output/build/server_manager/www/static'
 );
 
-const GENERATE_CSS_RTL_LOADER = path.resolve(
-  __dirname,
-  'css-in-js-rtl-loader.js'
-);
-
 const CIRCLE_FLAGS_PATH = path.dirname(
   require.resolve('circle-flags/package.json')
 );
@@ -37,7 +32,6 @@ exports.makeConfig = options => {
   return {
     mode: options.defaultMode,
     entry: [
-      require.resolve('@webcomponents/webcomponentsjs/webcomponents-loader.js'),
       path.resolve(__dirname, './www/ui_components/style.css'),
       options.main,
     ],
@@ -56,12 +50,7 @@ exports.makeConfig = options => {
         {
           test: /\.ts(x)?$/,
           exclude: /node_modules/,
-          use: ['ts-loader', GENERATE_CSS_RTL_LOADER],
-        },
-        {
-          test: /\.js$/,
-          exclude: /node_modules/,
-          loader: GENERATE_CSS_RTL_LOADER,
+          use: ['ts-loader'],
         },
         {
           test: /\.css?$/,
@@ -91,8 +80,6 @@ exports.makeConfig = options => {
         'outline.gcpAuthEnabled': JSON.stringify(
           process.env.GCP_AUTH_ENABLED !== 'false'
         ),
-        // Statically link the Roboto font, rather than link to fonts.googleapis.com
-        'window.polymerSkipLoadingFontRoboto': JSON.stringify(true),
       }),
       new CopyPlugin({
         patterns: [

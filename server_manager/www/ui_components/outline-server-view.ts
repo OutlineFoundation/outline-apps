@@ -13,41 +13,33 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/paper-dialog/paper-dialog';
-import '@polymer/iron-icons/iron-icons';
-import '@polymer/iron-pages/iron-pages';
-import '@polymer/iron-icons/editor-icons';
-import '@polymer/iron-icons/social-icons';
-import '@polymer/paper-icon-button/paper-icon-button';
-import '@polymer/paper-item/paper-item';
-import '@polymer/paper-listbox/paper-listbox';
-import '@polymer/paper-menu-button/paper-menu-button';
-import '@polymer/paper-progress/paper-progress';
-import '@polymer/paper-tabs/paper-tabs';
-import '@polymer/paper-tooltip/paper-tooltip';
+
+import '@material/mwc-button';
+import '@material/mwc-icon';
+import '@material/mwc-icon-button';
 import '@material/mwc-linear-progress';
-import './cloud-install-styles';
-import './outline-iconset';
+import '@material/mwc-list/mwc-list-item';
+import '@material/mwc-menu';
 import './outline-help-bubble';
-import './outline-metrics-option-dialog';
 import './outline-progress-spinner';
 import './outline-server-progress-step';
 import './outline-server-settings';
-import './outline-share-dialog';
-import './outline-sort-span';
-
+import '../views/server_view/access_key_data_table';
 import '../views/server_view/donate_banner';
 import '../views/server_view/server_metrics_row/bandwidth';
 import '../views/server_view/server_metrics_row/tunnel_time';
-import {html, PolymerElement} from '@polymer/polymer';
-import type {PolymerElementProperties} from '@polymer/polymer/interfaces';
-import {DirMixin} from '@polymer/polymer/lib/mixins/dir-mixin';
 
-import {getCloudIcon} from './cloud-assets';
+import type {Menu} from '@material/mwc-menu';
+
+import {css, html, LitElement, nothing, PropertyValues} from 'lit';
+import {customElement, property, query} from 'lit/decorators.js';
+
+import {COMMON_STYLES} from './cloud-install-styles';
 import type {OutlineHelpBubble} from './outline-help-bubble';
 import type {OutlineServerSettings} from './outline-server-settings';
 import type {CloudLocation} from '../../model/location';
 import * as formatting from '../data_formatting';
+import type {Localizer} from '../localization';
 import {getShortName} from '../location_formatting';
 import {
   AccessKeyDataTableEvent,
@@ -60,6 +52,14 @@ import {ServerMetricsTunnelTimeLocation} from '../views/server_view/server_metri
 
 export const MY_CONNECTION_USER_ID = '0';
 
+type ServerViewPage =
+  | 'progressView'
+  | 'connectingView'
+  | 'unreachableView'
+  | 'managementView';
+
+type ServerViewTab = 'connections' | 'metrics' | 'settings';
+
 // Makes an CustomEvent that bubbles up beyond the shadow root.
 function makePublicEvent(eventName: string, detail?: object) {
   const params: CustomEventInit = {bubbles: true, composed: true};
@@ -69,19 +69,61 @@ function makePublicEvent(eventName: string, detail?: object) {
   return new CustomEvent(eventName, params);
 }
 
-/**
- * Allows using an optional number as a boolean value without 0 being falsey.
- * @returns True if x is neither null nor undefined
- */
-function exists(x: number): boolean {
-  return x !== null && x !== undefined;
-}
+@customElement('outline-server-view')
+export class ServerView extends LitElement {
+  @property({attribute: false}) accessKeyData: AccessKeyDataTableRow[] = [];
+  @property({attribute: false})
+  accessKeyDataSortDirection: DataTableSortDirection;
+  @property({type: String}) accessKeyDataSortColumnId: string;
+  @property({type: String}) cloudId = '';
+  @property({type: String}) donateUrl = '';
+  @property({attribute: false}) cloudLocation: CloudLocation = null;
+  @property({type: Number}) defaultDataLimitBytes: number = null;
+  @property({attribute: false}) featureFlags = {serverMetricsTab: false};
+  @property({type: Boolean}) hasAccessKeyData = false;
+  @property({type: Boolean}) hasServerMetricsData = false;
+  @property({type: Boolean}) hasNonAdminAccessKeys = false;
+  @property({type: Number}) installProgress = 0;
+  @property({type: Boolean}) isAccessKeyPortEditable = false;
+  @property({type: Boolean}) isDefaultDataLimitEnabled = false;
+  @property({type: Boolean}) isHostnameEditable = false;
+  @property({type: Boolean}) isServerReachable = false;
+  @property({type: String}) language = 'en';
+  @property({attribute: false}) localize: Localizer = null;
+  @property({type: Boolean}) metricsEnabled = false;
+  @property({type: String}) metricsId = '';
+  @property({type: Number}) monthlyCost = 0;
+  @property({type: Number}) monthlyOutboundTransferBytes = 0;
+  /** Callback for retrying to display an unreachable server. */
+  @property({attribute: false}) retryDisplayingServer: () => void = null;
+  @property({type: String}) selectedPage: ServerViewPage = 'managementView';
+  @property({type: String}) selectedTab: ServerViewTab = 'connections';
+  @property({attribute: false}) serverCreationDate = new Date(0);
+  @property({type: String}) serverHostname = '';
+  @property({type: String}) serverId = '';
+  @property({type: String}) serverManagementApiUrl = '';
+  @property({attribute: false})
+  serverMetricsBandwidthLocations: ServerMetricsBandwidthLocation[];
+  @property({attribute: false}) serverMetricsData: ServerMetricsData;
+  @property({attribute: false})
+  serverMetricsTunnelTimeLocations: ServerMetricsTunnelTimeLocation[];
+  @property({type: String}) serverName = '';
+  @property({type: Number}) serverPortForNewAccessKeys: number = null;
+  @property({type: String}) serverVersion = '';
+  @property({type: Boolean}) showDonateBanner = false;
+  @property({type: Boolean}) showFeatureMetricsDisclaimer = false;
+  /** Whether the server supports default data limits. */
+  @property({type: Boolean}) supportsDefaultDataLimit = false;
 
-export class ServerView extends DirMixin(PolymerElement) {
-  static get template() {
-    return html`
-      <style include="cloud-install-styles"></style>
-      <style>
+  hasPerKeyDataLimitDialog = false;
+
+  @query('#serverSettings') private serverSettings: OutlineServerSettings;
+  @query('#overflowMenu') private overflowMenu: Menu;
+
+  static get styles() {
+    return [
+      COMMON_STYLES,
+      css`
         .container {
           display: flex;
           flex-direction: column;
@@ -100,19 +142,30 @@ export class ServerView extends DirMixin(PolymerElement) {
         donate-banner {
           margin: 24px 0 0 0;
         }
-        .tabs-spacer {
-          flex: 2;
+        .tabs {
+          display: flex;
         }
-        paper-tabs {
-          --paper-tabs-selection-bar-color: var(--primary-green);
-          --paper-tab-ink: var(--primary-green);
-          --paper-tab-content-unselected {
-            color: var(--dark-gray);
-          }
+        .tab {
+          background: none;
+          border: none;
+          border-bottom: 2px solid transparent;
+          color: inherit;
+          cursor: pointer;
+          font: inherit;
+          font-weight: 500;
+          height: 48px;
+          opacity: 0.8;
+          outline: none;
+          padding: 0 12px;
         }
-        div[name='connections'],
-        div[name='settings'],
-        .access-key-list {
+        .tab:focus-visible {
+          font-weight: 700;
+        }
+        .tab[aria-selected='true'] {
+          border-bottom-color: var(--primary-green);
+          opacity: 1;
+        }
+        .tab-panel {
           margin-top: 24px;
         }
         .server-header {
@@ -133,8 +186,7 @@ export class ServerView extends DirMixin(PolymerElement) {
           flex: 11;
           margin: 0 0 6px 0;
         }
-        .server-location,
-        .unreachable-server paper-button {
+        .server-location {
           color: var(--medium-gray);
         }
         .unreachable-server {
@@ -152,8 +204,11 @@ export class ServerView extends DirMixin(PolymerElement) {
         .unreachable-server .button-container {
           padding: 24px 0;
         }
-        .unreachable-server paper-button.try-again-btn {
-          color: var(--primary-green);
+        .unreachable-server mwc-button {
+          --mdc-theme-primary: var(--medium-gray);
+        }
+        .unreachable-server mwc-button.try-again-btn {
+          --mdc-theme-primary: var(--primary-green);
         }
         .connecting-server {
           flex-direction: column;
@@ -185,26 +240,24 @@ export class ServerView extends DirMixin(PolymerElement) {
         }
         .overflow-menu {
           display: flex;
+          flex: 1;
           justify-content: flex-end;
           padding: 0px;
           min-width: 40px;
-          margin-left: 8px;
+          margin-inline-start: 8px;
           color: var(--medium-gray);
+          position: relative;
         }
-        .overflow-menu paper-item {
-          cursor: pointer;
+        .overflow-menu mwc-list-item {
+          --mdc-typography-subtitle1-font-size: 14px;
+          --mdc-list-item-graphic-margin: 10px;
+          --mdc-list-item-graphic-size: 18px;
         }
-        paper-item {
-          font-size: 14px;
-        }
-        paper-listbox iron-icon {
-          margin-right: 10px;
-          width: 18px;
-        }
-        paper-dropdown {
-          box-shadow: 0px 0px 20px #999999;
+        .overflow-menu mwc-list-item mwc-icon {
+          --mdc-icon-size: 18px;
         }
         #addAccessKeyButton {
+          --mdc-icon-button-size: 40px;
           background: var(--primary-green);
           color: #fff;
           border-radius: 50%;
@@ -228,14 +281,11 @@ export class ServerView extends DirMixin(PolymerElement) {
           height: auto;
           margin: 12px 0px 24px 0px;
         }
-        .cloud-icon {
-          opacity: 0.54;
-        }
-        .flex-1 {
-          flex: 1;
+        outline-help-bubble mwc-button {
+          --mdc-theme-primary: var(--primary-green);
         }
 
-        div[name='metrics'] {
+        .metrics-panel {
           display: flex;
           flex-direction: column;
           gap: 1rem;
@@ -243,8 +293,7 @@ export class ServerView extends DirMixin(PolymerElement) {
         }
 
         /* Mirror icons */
-        :host(:dir(rtl)) iron-icon,
-        :host(:dir(rtl)) .share-button,
+        :host(:dir(rtl)) mwc-icon,
         :host(:dir(rtl)) .access-key-icon {
           transform: scaleX(-1);
         }
@@ -273,7 +322,7 @@ export class ServerView extends DirMixin(PolymerElement) {
         }
 
         .advanced-metrics-link-icon {
-          width: 16px;
+          --mdc-icon-size: 16px;
         }
 
         .advanced-metrics-link-text {
@@ -302,366 +351,12 @@ export class ServerView extends DirMixin(PolymerElement) {
           --mdc-theme-primary: hsla(0, 0%, 46%, 1);
           --mdc-linear-progress-buffer-color: var(--primary-green);
         }
-      </style>
-
-      <div class="container">
-        <iron-pages
-          id="pages"
-          attr-for-selected="id"
-          selected="[[selectedPage]]"
-        >
-          <outline-server-progress-step
-            id="progressView"
-            server-name="[[serverName]]"
-            localize="[[localize]]"
-            progress="[[installProgress]]"
-          ></outline-server-progress-step>
-          <div id="connectingView">${this.connectingViewTemplate}</div>
-          <div id="unreachableView">${this.unreachableViewTemplate}</div>
-          <div id="managementView">${this.managementViewTemplate}</div>
-        </iron-pages>
-      </div>
-
-      <outline-help-bubble
-        id="getConnectedHelpBubble"
-        vertical-align="bottom"
-        horizontal-align="right"
-      >
-        <img src="images/connect-tip-2x.png" />
-        <h3>[[localize('server-help-connection-title')]]</h3>
-        <p>[[localize('server-help-connection-description')]]</p>
-        <paper-button on-tap="_closeGetConnectedHelpBubble"
-          >[[localize('server-help-connection-ok')]]</paper-button
-        >
-      </outline-help-bubble>
-      <outline-help-bubble
-        id="addAccessKeyHelpBubble"
-        vertical-align="bottom"
-        horizontal-align="left"
-      >
-        <img src="images/key-tip-2x.png" />
-        <h3>[[localize('server-help-access-key-title')]]</h3>
-        <p>[[localize('server-help-access-key-description')]]</p>
-        <paper-button on-tap="_closeAddAccessKeyHelpBubble"
-          >[[localize('server-help-access-key-next')]]</paper-button
-        >
-      </outline-help-bubble>
-      <outline-help-bubble
-        id="dataLimitsHelpBubble"
-        vertical-align="top"
-        horizontal-align="right"
-      >
-        <h3>[[localize('data-limits-dialog-title')]]</h3>
-        <p>[[localize('data-limits-dialog-text')]]</p>
-        <paper-button on-tap="_closeDataLimitsHelpBubble"
-          >[[localize('ok')]]</paper-button
-        >
-      </outline-help-bubble>
-    `;
+      `,
+    ];
   }
 
-  static get connectingViewTemplate() {
-    return html` <div class="server-header">
-        <div class="server-name">
-          <h3>[[serverName]]</h3>
-        </div>
-      </div>
-      <div class="card-section connecting-server">
-        <outline-progress-spinner></outline-progress-spinner>
-        <p>[[localize('server-connecting')]]</p>
-      </div>`;
-  }
-
-  static get unreachableViewTemplate() {
-    return html` <div class="server-header">
-        <div class="server-name">
-          <h3>[[serverName]]</h3>
-        </div>
-      </div>
-      <div class="card-section unreachable-server">
-        <img class="server-img" src="images/server-unreachable.png" />
-        <h3>[[localize('server-unreachable')]]</h3>
-        <p></p>
-        <div>[[localize('server-unreachable-description')]]</div>
-        <span hidden$="[[_isServerManaged(cloudId)]]"
-          >[[localize('server-unreachable-managed-description')]]</span
-        >
-        <span hidden$="[[!_isServerManaged(cloudId)]]"
-          >[[localize('server-unreachable-manual-description')]]</span
-        >
-        <div class="button-container">
-          <paper-button
-            on-tap="removeServer"
-            hidden$="[[_isServerManaged(cloudId)]]"
-            >[[localize('server-remove')]]</paper-button
-          >
-          <paper-button
-            on-tap="destroyServer"
-            hidden$="[[!_isServerManaged(cloudId)]]"
-            >[[localize('server-destroy')]]</paper-button
-          >
-          <paper-button on-tap="retryDisplayingServer" class="try-again-btn"
-            >[[localize('retry')]]</paper-button
-          >
-        </div>
-      </div>`;
-  }
-
-  static get managementViewTemplate() {
-    return html` <div class="server-header">
-        <div class="server-name">
-          <h3>[[serverName]]</h3>
-          <paper-menu-button
-            horizontal-align="right"
-            class="overflow-menu flex-1"
-            close-on-activate=""
-            no-animations=""
-            dynamic-align=""
-            no-overlap=""
-          >
-            <paper-icon-button
-              icon="more-vert"
-              slot="dropdown-trigger"
-            ></paper-icon-button>
-            <paper-listbox slot="dropdown-content">
-              <paper-item
-                hidden$="[[!_isServerManaged(cloudId)]]"
-                on-tap="destroyServer"
-              >
-                <iron-icon icon="icons:remove-circle-outline"></iron-icon
-                >[[localize('server-destroy')]]
-              </paper-item>
-              <paper-item
-                hidden$="[[_isServerManaged(cloudId)]]"
-                on-tap="removeServer"
-              >
-                <iron-icon icon="icons:remove-circle-outline"></iron-icon
-                >[[localize('server-remove')]]
-              </paper-item>
-            </paper-listbox>
-          </paper-menu-button>
-        </div>
-        <div class="server-location">
-          [[getShortName(cloudLocation, localize)]]
-        </div>
-      </div>
-      <div class="tabs-container">
-        <paper-tabs
-          selected="{{selectedTab}}"
-          attr-for-selected="name"
-          noink=""
-        >
-          <paper-tab name="connections">[[accessKeyTabMessage]]</paper-tab>
-          <paper-tab name="metrics"
-            >[[localize('server-view-server-metrics-tab')]]</paper-tab
-          >
-          <paper-tab name="settings" id="settingsTab"
-            >[[localize('server-settings')]]</paper-tab
-          >
-        </paper-tabs>
-        <div class="tabs-spacer"></div>
-      </div>
-      <template is="dom-if" if="[[showDonateBanner]]">
-        <donate-banner
-          link="[[donateUrl]]"
-          localize="[[localize]]"
-        ></donate-banner>
-      </template>
-      <iron-pages
-        id="pages"
-        selected="[[selectedTab]]"
-        attr-for-selected="name"
-        on-selected-changed="_selectedTabChanged"
-      >
-        <div name="connections">
-          <aside>
-            <p class="privacy-statement">
-              <span class="privacy-statement-text"
-                >[[localize('server-view-privacy-statement')]]</span
-              >
-              <a
-                class="privacy-statement-link"
-                href="https://getoutline.org/policies/data-collection"
-                >[[localize('server-view-privacy-statement-link')]]</a
-              >
-            </p>
-          </aside>
-
-          <div class="connections-container">
-            <template is="dom-if" if="{{!hasServerMetricsData}}">
-              <mwc-linear-progress indeterminate></mwc-linear-progress>
-            </template>
-            <template is="dom-if" if="{{!hasAccessKeyData}}">
-              <div class="connections-loading-container">
-                <outline-progress-spinner></outline-progress-spinner>
-              </div>
-            </template>
-
-            <template is="dom-if" if="{{hasAccessKeyData}}">
-              <access-key-data-table
-                id="accessKeysContainer"
-                access-keys="[[accessKeyData]]"
-                language="[[language]]"
-                localize="[[localize]]"
-                server-version="[[serverVersion]]"
-                sort-direction="[[accessKeyDataSortDirection]]"
-                sort-column-id="[[accessKeyDataSortColumnId]]"
-              ></access-key-data-table>
-
-              <div class="access-key-row">
-                <span class="access-key-container">
-                  <paper-icon-button
-                    icon="icons:add"
-                    on-tap="_handleAddAccessKeyPressed"
-                    id="addAccessKeyButton"
-                    class="access-key-icon"
-                  ></paper-icon-button>
-                  <div class="add-new-key" on-tap="_handleAddAccessKeyPressed">
-                    [[localize('server-access-key-new')]]
-                  </div>
-                </span>
-              </div>
-            </template>
-          </div>
-        </div>
-
-        <div name="metrics">
-          <aside>
-            <p class="privacy-statement">
-              <span class="privacy-statement-text"
-                >[[localize('server-view-privacy-statement')]]</span
-              >
-              <a
-                class="privacy-statement-link"
-                href="https://getoutline.org/policies/data-collection"
-                >[[localize('server-view-privacy-statement-link')]]</a
-              >
-            </p>
-
-              <a class="advanced-metrics-link" href="https://developer.getoutline.org/vpn/management/metrics">
-                <span class="advanced-metrics-link-text"
-                  >[[localize('server-view-server-metrics-advanced-metrics-link')]]</span
-                >
-                <iron-icon
-                  class="advanced-metrics-link-icon"
-                  icon="open-in-new"
-                ></iron-icon>
-              </a>
-            </aside>
-
-            <template is="dom-if" if="{{!hasServerMetricsData}}">
-              <div class="metrics-loading-container">
-                <outline-progress-spinner></outline-progress-spinner>
-              </div>
-            </template>
-
-            <template is="dom-if" if="{{hasServerMetricsData}}">
-              <server-metrics-bandwidth-row
-                data-limit-bytes="[[monthlyOutboundTransferBytes]]"
-                has-access-key-data-limits="[[hasAccessKeyDataLimits]]"
-                language="[[language]]"
-                localize="[[localize]]"
-                locations="[[serverMetricsBandwidthLocations]]"
-                metrics="[[serverMetricsData]]"
-              ></server-metrics-bandwidth-row>
-              <server-metrics-tunnel-time-row
-                language="[[language]]"
-                localize="[[localize]]"
-                locations="[[serverMetricsTunnelTimeLocations]]"
-                metrics="[[serverMetricsData]]"
-              ></server-metrics-tunnel-time-row>
-            </template>
-          </div>
-        </template>
-        <div name="settings">
-          <outline-server-settings
-            id="serverSettings"
-            metrics-id="[[metricsId]]"
-            server-hostname="[[serverHostname]]"
-            server-name="[[serverName]]"
-            server-version="[[serverVersion]]"
-            is-hostname-editable="[[isHostnameEditable]]"
-            server-management-api-url="[[serverManagementApiUrl]]"
-            server-port-for-new-access-keys="[[serverPortForNewAccessKeys]]"
-            is-access-key-port-editable="[[isAccessKeyPortEditable]]"
-            default-data-limit="[[_computeDisplayDataLimit(defaultDataLimitBytes)]]"
-            is-default-data-limit-enabled="{{isDefaultDataLimitEnabled}}"
-            supports-default-data-limit="[[supportsDefaultDataLimit]]"
-            show-feature-metrics-disclaimer="[[showFeatureMetricsDisclaimer]]"
-            server-creation-date="[[serverCreationDate]]"
-            server-monthly-cost="[[monthlyCost]]"
-            server-monthly-transfer-limit="[[_formatBytesTransferred(monthlyOutboundTransferBytes, language)]]"
-            cloud-id="[[cloudId]]"
-            cloud-location="[[cloudLocation]]"
-            metrics-enabled="[[metricsEnabled]]"
-            language="[[language]]"
-            localize="[[localize]]"
-          >
-          </outline-server-settings>
-        </div>
-      </iron-pages>`;
-  }
-
-  static get is() {
-    return 'outline-server-view';
-  }
-
-  static get properties(): PolymerElementProperties {
-    return {
-      accessKeyData: Array,
-      accessKeyDataSortColumnId: String,
-      accessKeyDataSortDirection: String,
-      accessKeyTabMessage: {
-        type: String,
-        computed:
-          '_computeAccessKeyTabMessage(hasAccessKeyData, accessKeyData, localize)',
-      },
-      cloudId: String,
-      donateUrl: String,
-      cloudLocation: Object,
-      defaultDataLimitBytes: Number,
-      featureFlags: Object,
-      hasAccessKeyDataLimits: {
-        type: Boolean,
-        computed:
-          '_computeHasAccessKeyDataLimits(isDefaultDataLimitEnabled, accessKeyData)',
-      },
-      hasAccessKeyData: Boolean,
-      hasServerMetricsData: Boolean,
-      hasNonAdminAccessKeys: Boolean,
-      installProgress: Number,
-      isAccessKeyPortEditable: Boolean,
-      isDefaultDataLimitEnabled: Boolean,
-      isHostnameEditable: Boolean,
-      isServerReachable: Boolean,
-      language: String,
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
-      localize: Function,
-      metricsEnabled: Boolean,
-      metricsId: String,
-      monthlyCost: Number,
-      monthlyOutboundTransferBytes: Number,
-      retryDisplayingServer: Function,
-      selectedPage: String,
-      selectedTab: String,
-      serverCreationDate: Date,
-      serverHostname: String,
-      serverId: String,
-      serverManagementApiUrl: String,
-      serverMetricsBandwidthLocations: Array,
-      serverMetricsData: Object,
-      serverMetricsTunnelTimeLocations: Array,
-      serverName: String,
-      serverPortForNewAccessKeys: Number,
-      serverVersion: String,
-      showDonateBanner: Boolean,
-      showFeatureMetricsDisclaimer: Boolean,
-      supportsDefaultDataLimit: Boolean,
-    };
-  }
-
-  ready() {
-    super.ready();
+  constructor() {
+    super();
 
     this.addEventListener(
       AccessKeyDataTableEvent.SORT,
@@ -720,73 +415,361 @@ export class ServerView extends DirMixin(PolymerElement) {
     );
   }
 
-  accessKeyData: AccessKeyDataTableRow[] = [];
-  accessKeyDataSortDirection: DataTableSortDirection;
-  accessKeyDataSortColumnId: string;
-  cloudId = '';
-  donateUrl = '';
-  cloudLocation: CloudLocation = null;
-  defaultDataLimitBytes: number = null;
-  isAccessKeyPortEditable = false;
-  isDefaultDataLimitEnabled = false;
-  isHostnameEditable = false;
-  metricsId = '';
-  readonly getCloudIcon = getCloudIcon;
-  readonly getShortName = getShortName;
-  serverCreationDate = new Date(0);
-  serverHostname = '';
-  serverId = '';
-  serverManagementApiUrl = '';
-  serverMetricsBandwidthLocations: ServerMetricsBandwidthLocation[];
-  serverMetricsData: ServerMetricsData;
-  serverMetricsTunnelTimeLocations: ServerMetricsTunnelTimeLocation[];
-  serverName = '';
-  serverPortForNewAccessKeys: number = null;
-  serverVersion = '';
-  hasPerKeyDataLimitDialog = false;
-  /** Whether the server supports default data limits. */
-  supportsDefaultDataLimit = false;
-  showDonateBanner = false;
-  showFeatureMetricsDisclaimer = false;
-  installProgress = 0;
-  isServerReachable = false;
-  /** Callback for retrying to display an unreachable server. */
-  retryDisplayingServer: () => void = null;
-  hasNonAdminAccessKeys = false;
-  hasAccessKeyData = false;
-  hasServerMetricsData = false;
-  metricsEnabled = false;
-  // Initialize monthlyOutboundTransferBytes and monthlyCost to 0, so they can
-  // be bound to hidden attributes.  Initializing to undefined does not
-  // cause hidden$=... expressions to be evaluated and so elements may be
-  // shown incorrectly.  See:
-  //   https://stackoverflow.com/questions/33700125/polymer-1-0-hidden-attribute-negate-operator
-  //   https://www.polymer-project.org/1.0/docs/devguide/data-binding.html
-  monthlyOutboundTransferBytes = 0;
-  monthlyCost = 0;
-  language = 'en';
-  localize: (msgId: string, ...params: string[]) => string = null;
-  selectedPage:
-    | 'progressView'
-    | 'connectingView'
-    | 'unreachableView'
-    | 'managementView' = 'managementView';
-  selectedTab: 'connections' | 'metrics' | 'settings' = 'connections';
-  featureFlags = {serverMetricsTab: false};
+  render() {
+    return html`
+      <div class="container">
+        <outline-server-progress-step
+          id="progressView"
+          ?hidden=${this.selectedPage !== 'progressView'}
+          .serverName=${this.serverName}
+          .localize=${this.localize}
+          .progress=${this.installProgress}
+        ></outline-server-progress-step>
+        <div
+          id="connectingView"
+          ?hidden=${this.selectedPage !== 'connectingView'}
+        >
+          ${this.renderConnectingView()}
+        </div>
+        <div
+          id="unreachableView"
+          ?hidden=${this.selectedPage !== 'unreachableView'}
+        >
+          ${this.renderUnreachableView()}
+        </div>
+        <div
+          id="managementView"
+          ?hidden=${this.selectedPage !== 'managementView'}
+        >
+          ${this.renderManagementView()}
+        </div>
+      </div>
+
+      <outline-help-bubble
+        id="getConnectedHelpBubble"
+        vertical-align="bottom"
+        horizontal-align="right"
+      >
+        <img src="images/connect-tip-2x.png" />
+        <h3>${this.localize('server-help-connection-title')}</h3>
+        <p>${this.localize('server-help-connection-description')}</p>
+        <mwc-button @click=${this.closeGetConnectedHelpBubble}
+          >${this.localize('server-help-connection-ok')}</mwc-button
+        >
+      </outline-help-bubble>
+      <outline-help-bubble
+        id="addAccessKeyHelpBubble"
+        vertical-align="bottom"
+        horizontal-align="left"
+      >
+        <img src="images/key-tip-2x.png" />
+        <h3>${this.localize('server-help-access-key-title')}</h3>
+        <p>${this.localize('server-help-access-key-description')}</p>
+        <mwc-button @click=${this.closeAddAccessKeyHelpBubble}
+          >${this.localize('server-help-access-key-next')}</mwc-button
+        >
+      </outline-help-bubble>
+      <outline-help-bubble
+        id="dataLimitsHelpBubble"
+        vertical-align="top"
+        horizontal-align="right"
+      >
+        <h3>${this.localize('data-limits-dialog-title')}</h3>
+        <p>${this.localize('data-limits-dialog-text')}</p>
+        <mwc-button @click=${this.closeDataLimitsHelpBubble}
+          >${this.localize('ok')}</mwc-button
+        >
+      </outline-help-bubble>
+    `;
+  }
+
+  private renderConnectingView() {
+    return html`
+      <div class="server-header">
+        <div class="server-name">
+          <h3>${this.serverName}</h3>
+        </div>
+      </div>
+      <div class="card-section connecting-server">
+        <outline-progress-spinner></outline-progress-spinner>
+        <p>${this.localize('server-connecting')}</p>
+      </div>
+    `;
+  }
+
+  private renderUnreachableView() {
+    return html`
+      <div class="server-header">
+        <div class="server-name">
+          <h3>${this.serverName}</h3>
+        </div>
+      </div>
+      <div class="card-section unreachable-server">
+        <img class="server-img" src="images/server-unreachable.png" />
+        <h3>${this.localize('server-unreachable')}</h3>
+        <p></p>
+        <div>${this.localize('server-unreachable-description')}</div>
+        <span
+          >${this.localize(
+            this.isServerManaged
+              ? 'server-unreachable-manual-description'
+              : 'server-unreachable-managed-description'
+          )}</span
+        >
+        <div class="button-container">
+          ${this.isServerManaged
+            ? html`<mwc-button @click=${this.destroyServer}
+                >${this.localize('server-destroy')}</mwc-button
+              >`
+            : html`<mwc-button @click=${this.removeServer}
+                >${this.localize('server-remove')}</mwc-button
+              >`}
+          <mwc-button
+            class="try-again-btn"
+            @click=${() => this.retryDisplayingServer?.()}
+            >${this.localize('retry')}</mwc-button
+          >
+        </div>
+      </div>
+    `;
+  }
+
+  private renderManagementView() {
+    return html`
+      <div class="server-header">
+        <div class="server-name">
+          <h3>${this.serverName}</h3>
+          <div class="overflow-menu">
+            <mwc-icon-button
+              icon="more_vert"
+              @click=${(event: Event) => {
+                this.overflowMenu.anchor = event.currentTarget as HTMLElement;
+                this.overflowMenu.show();
+              }}
+            ></mwc-icon-button>
+            <mwc-menu id="overflowMenu" corner="BOTTOM_END" menuCorner="END">
+              ${this.isServerManaged
+                ? html`<mwc-list-item
+                    graphic="icon"
+                    @click=${this.destroyServer}
+                  >
+                    <mwc-icon slot="graphic">remove_circle_outline</mwc-icon>
+                    ${this.localize('server-destroy')}
+                  </mwc-list-item>`
+                : html`<mwc-list-item
+                    graphic="icon"
+                    @click=${this.removeServer}
+                  >
+                    <mwc-icon slot="graphic">remove_circle_outline</mwc-icon>
+                    ${this.localize('server-remove')}
+                  </mwc-list-item>`}
+            </mwc-menu>
+          </div>
+        </div>
+        <div class="server-location">
+          ${getShortName(this.cloudLocation, this.localize)}
+        </div>
+      </div>
+      <div class="tabs-container">
+        <div class="tabs" role="tablist">
+          ${this.renderTab('connections', this.accessKeyTabMessage)}
+          ${this.renderTab(
+            'metrics',
+            this.localize('server-view-server-metrics-tab')
+          )}
+          ${this.renderTab('settings', this.localize('server-settings'))}
+        </div>
+      </div>
+      ${this.showDonateBanner
+        ? html`<donate-banner
+            .link=${this.donateUrl}
+            .localize=${this.localize}
+          ></donate-banner>`
+        : nothing}
+      <div
+        class="tab-panel"
+        role="tabpanel"
+        ?hidden=${this.selectedTab !== 'connections'}
+      >
+        <aside>${this.renderPrivacyStatement()}</aside>
+
+        <div class="connections-container">
+          ${this.hasServerMetricsData
+            ? nothing
+            : html`<mwc-linear-progress indeterminate></mwc-linear-progress>`}
+          ${this.hasAccessKeyData
+            ? html`
+                <access-key-data-table
+                  id="accessKeysContainer"
+                  .accessKeys=${this.accessKeyData}
+                  .language=${this.language}
+                  .localize=${this.localize}
+                  .serverVersion=${this.serverVersion}
+                  .sortDirection=${this.accessKeyDataSortDirection}
+                  .sortColumnId=${this.accessKeyDataSortColumnId}
+                ></access-key-data-table>
+
+                <div class="access-key-row">
+                  <span class="access-key-container">
+                    <mwc-icon-button
+                      icon="add"
+                      id="addAccessKeyButton"
+                      class="access-key-icon"
+                      @click=${this.handleAddAccessKeyPressed}
+                    ></mwc-icon-button>
+                    <div
+                      class="add-new-key"
+                      @click=${this.handleAddAccessKeyPressed}
+                    >
+                      ${this.localize('server-access-key-new')}
+                    </div>
+                  </span>
+                </div>
+              `
+            : html`<div class="connections-loading-container">
+                <outline-progress-spinner></outline-progress-spinner>
+              </div>`}
+        </div>
+      </div>
+
+      <div
+        class="tab-panel metrics-panel"
+        role="tabpanel"
+        ?hidden=${this.selectedTab !== 'metrics'}
+      >
+        <aside>
+          ${this.renderPrivacyStatement()}
+
+          <a
+            class="advanced-metrics-link"
+            href="https://developer.getoutline.org/vpn/management/metrics"
+          >
+            <span class="advanced-metrics-link-text"
+              >${this.localize(
+                'server-view-server-metrics-advanced-metrics-link'
+              )}</span
+            >
+            <mwc-icon class="advanced-metrics-link-icon">open_in_new</mwc-icon>
+          </a>
+        </aside>
+
+        ${this.hasServerMetricsData
+          ? html`
+              <server-metrics-bandwidth-row
+                .dataLimitBytes=${this.monthlyOutboundTransferBytes}
+                .hasAccessKeyDataLimits=${this.hasAccessKeyDataLimits}
+                .language=${this.language}
+                .localize=${this.localize}
+                .locations=${this.serverMetricsBandwidthLocations}
+                .metrics=${this.serverMetricsData}
+              ></server-metrics-bandwidth-row>
+              <server-metrics-tunnel-time-row
+                .language=${this.language}
+                .localize=${this.localize}
+                .locations=${this.serverMetricsTunnelTimeLocations}
+                .metrics=${this.serverMetricsData}
+              ></server-metrics-tunnel-time-row>
+            `
+          : html`<div class="metrics-loading-container">
+              <outline-progress-spinner></outline-progress-spinner>
+            </div>`}
+      </div>
+
+      <div
+        class="tab-panel"
+        role="tabpanel"
+        ?hidden=${this.selectedTab !== 'settings'}
+      >
+        <outline-server-settings
+          id="serverSettings"
+          .metricsId=${this.metricsId}
+          .serverHostname=${this.serverHostname}
+          .serverName=${this.serverName}
+          .serverVersion=${this.serverVersion}
+          .isHostnameEditable=${this.isHostnameEditable}
+          .serverManagementApiUrl=${this.serverManagementApiUrl}
+          .serverPortForNewAccessKeys=${this.serverPortForNewAccessKeys}
+          .isAccessKeyPortEditable=${this.isAccessKeyPortEditable}
+          .defaultDataLimit=${formatting.bytesToDisplayDataAmount(
+            this.defaultDataLimitBytes
+          )}
+          .isDefaultDataLimitEnabled=${this.isDefaultDataLimitEnabled}
+          .supportsDefaultDataLimit=${this.supportsDefaultDataLimit}
+          .showFeatureMetricsDisclaimer=${this.showFeatureMetricsDisclaimer}
+          .serverCreationDate=${this.serverCreationDate}
+          .serverMonthlyCost=${this.monthlyCost}
+          .serverMonthlyTransferLimit=${this.formatBytesTransferred(
+            this.monthlyOutboundTransferBytes
+          )}
+          .cloudId=${this.cloudId}
+          .cloudLocation=${this.cloudLocation}
+          .metricsEnabled=${this.metricsEnabled}
+          .language=${this.language}
+          .localize=${this.localize}
+          @DefaultDataLimitEnabledChanged=${(
+            event: CustomEvent<{value: boolean}>
+          ) => {
+            this.isDefaultDataLimitEnabled = event.detail.value;
+          }}
+        >
+        </outline-server-settings>
+      </div>
+    `;
+  }
+
+  private renderTab(tab: ServerViewTab, label: string) {
+    return html`
+      <button
+        id="${tab}Tab"
+        class="tab"
+        role="tab"
+        aria-selected=${this.selectedTab === tab}
+        @click=${() => {
+          this.selectedTab = tab;
+        }}
+      >
+        ${label}
+      </button>
+    `;
+  }
+
+  private renderPrivacyStatement() {
+    return html`
+      <p class="privacy-statement">
+        <span class="privacy-statement-text"
+          >${this.localize('server-view-privacy-statement')}</span
+        >
+        <a
+          class="privacy-statement-link"
+          href="https://getoutline.org/policies/data-collection"
+          >${this.localize('server-view-privacy-statement-link')}</a
+        >
+      </p>
+    `;
+  }
+
+  protected updated(changedProperties: PropertyValues<this>) {
+    if (
+      changedProperties.has('selectedTab') &&
+      this.selectedTab === 'settings'
+    ) {
+      this.closeAddAccessKeyHelpBubble();
+      this.closeGetConnectedHelpBubble();
+      this.closeDataLimitsHelpBubble();
+      this.serverSettings.setServerName(this.serverName);
+    }
+  }
 
   // Help bubbles should be shown after this outline-server-view
-  // is on the screen (e.g. selected in iron-pages). If help bubbles
-  // are initialized before this point, setPosition will not work and
+  // is on the screen (e.g. it is the selected server). If help bubbles
+  // are initialized before this point, they can't be positioned and
   // they will appear in the top left of the view.
   showGetConnectedHelpBubble() {
-    return this._showHelpBubble(
-      'getConnectedHelpBubble',
-      'accessKeysContainer'
-    );
+    return this.showHelpBubble('getConnectedHelpBubble', 'accessKeysContainer');
   }
 
   showAddAccessKeyHelpBubble() {
-    return this._showHelpBubble(
+    return this.showHelpBubble(
       'addAccessKeyHelpBubble',
       'addAccessKeyButton',
       'down',
@@ -795,7 +778,7 @@ export class ServerView extends DirMixin(PolymerElement) {
   }
 
   showDataLimitsHelpBubble() {
-    return this._showHelpBubble(
+    return this.showHelpBubble(
       'dataLimitsHelpBubble',
       'settingsTab',
       'up',
@@ -803,125 +786,79 @@ export class ServerView extends DirMixin(PolymerElement) {
     );
   }
 
-  _computeAccessKeyTabMessage(
-    hasAccessKeyData: boolean,
-    accessKeyData: AccessKeyDataTableRow[],
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
-    localize: Function
-  ) {
-    if (!hasAccessKeyData) {
-      return localize('server-view-access-keys-tab', 'accessKeyCount', '...');
-    }
+  /** Displays `name` in the settings, e.g. to undo a change that could not be saved. */
+  resetServerNameSetting(name: string) {
+    this.serverSettings.serverName = name;
+  }
 
-    return localize(
+  private get accessKeyTabMessage() {
+    return this.localize(
       'server-view-access-keys-tab',
       'accessKeyCount',
-      new Intl.NumberFormat(this.language).format(accessKeyData.length)
+      this.hasAccessKeyData
+        ? new Intl.NumberFormat(this.language).format(this.accessKeyData.length)
+        : '...'
     );
   }
 
-  _computeHasAccessKeyDataLimits(
-    isDefaultDataLimitEnabled: boolean,
-    accessKeyData: AccessKeyDataTableRow[]
-  ) {
-    if (!accessKeyData) {
+  private get hasAccessKeyDataLimits() {
+    if (!this.accessKeyData) {
       return false;
     }
 
     return (
-      !isDefaultDataLimitEnabled &&
-      !accessKeyData.some(({dataLimit}) => dataLimit)
+      !this.isDefaultDataLimitEnabled &&
+      !this.accessKeyData.some(({dataLimit}) => dataLimit)
     );
   }
 
-  _closeAddAccessKeyHelpBubble() {
-    (this.$.addAccessKeyHelpBubble as OutlineHelpBubble).hide();
+  private get isServerManaged() {
+    return !!this.cloudId;
   }
 
-  _closeGetConnectedHelpBubble() {
-    (this.$.getConnectedHelpBubble as OutlineHelpBubble).hide();
+  private getHelpBubble(helpBubbleId: string) {
+    return this.shadowRoot.querySelector<OutlineHelpBubble>(`#${helpBubbleId}`);
   }
 
-  _closeDataLimitsHelpBubble() {
-    (this.$.dataLimitsHelpBubble as OutlineHelpBubble).hide();
+  private closeAddAccessKeyHelpBubble() {
+    this.getHelpBubble('addAccessKeyHelpBubble').hide();
   }
 
-  _handleAddAccessKeyPressed() {
+  private closeGetConnectedHelpBubble() {
+    this.getHelpBubble('getConnectedHelpBubble').hide();
+  }
+
+  private closeDataLimitsHelpBubble() {
+    this.getHelpBubble('dataLimitsHelpBubble').hide();
+  }
+
+  private handleAddAccessKeyPressed() {
     this.dispatchEvent(makePublicEvent('AddAccessKeyRequested'));
-    (this.$.addAccessKeyHelpBubble as OutlineHelpBubble).hide();
+    this.closeAddAccessKeyHelpBubble();
   }
 
-  _computeDisplayDataLimit(limit?: number) {
-    return formatting.bytesToDisplayDataAmount(limit);
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
-  _formatDisplayDataLimit(limit: number, language: string, localize: Function) {
-    return exists(limit)
-      ? formatting.formatBytes(limit, language)
-      : localize('no-data-limit');
-  }
-
-  _formatInboundBytesUnit(totalBytes: number, language: string) {
-    // This happens during app startup before we set the language
-    if (!language) {
-      return '';
-    }
-    return formatting.formatBytesParts(totalBytes, language).unit;
-  }
-
-  _formatInboundBytesValue(totalBytes: number, language: string) {
-    // This happens during app startup before we set the language
-    if (!language) {
-      return '';
-    }
-    return formatting.formatBytesParts(totalBytes, language).value;
-  }
-
-  _formatBytesTransferred(numBytes: number, language: string, emptyValue = '') {
+  private formatBytesTransferred(numBytes: number, emptyValue = '') {
     if (!numBytes) {
       // numBytes may not be set for manual servers, or may be 0 for
       // unused access keys.
       return emptyValue;
     }
-    return formatting.formatBytes(numBytes, language);
+    return formatting.formatBytes(numBytes, this.language);
   }
 
-  _formatMonthlyCost(monthlyCost: number, language: string) {
-    if (!monthlyCost) {
-      return '';
-    }
-    return new Intl.NumberFormat(language, {
-      style: 'currency',
-      currency: 'USD',
-      currencyDisplay: 'code',
-    }).format(monthlyCost);
-  }
-
-  _selectedTabChanged() {
-    if (this.selectedTab === 'settings') {
-      this._closeAddAccessKeyHelpBubble();
-      this._closeGetConnectedHelpBubble();
-      this._closeDataLimitsHelpBubble();
-      (this.$.serverSettings as OutlineServerSettings).setServerName(
-        this.serverName
-      );
-    }
-  }
-
-  _showHelpBubble(
+  private showHelpBubble(
     helpBubbleId: string,
     positionTargetId: string,
     arrowDirection = 'down',
     arrowAlignment = 'right'
   ) {
     return new Promise(resolve => {
-      const helpBubble = this.$[helpBubbleId] as OutlineHelpBubble;
-      const target =
-        this.$[positionTargetId] ??
-        this.$['pages'].querySelector(`#${positionTargetId}`);
+      const helpBubble = this.getHelpBubble(helpBubbleId);
+      const target = this.shadowRoot.querySelector(`#${positionTargetId}`);
       helpBubble.show(target, arrowDirection, arrowAlignment);
-      helpBubble.addEventListener('outline-help-bubble-dismissed', resolve);
+      helpBubble.addEventListener('outline-help-bubble-dismissed', resolve, {
+        once: true,
+      });
     });
   }
 
@@ -936,10 +873,4 @@ export class ServerView extends DirMixin(PolymerElement) {
       makePublicEvent('ForgetServerRequested', {serverId: this.serverId})
     );
   }
-
-  _isServerManaged(cloudId: string) {
-    return !!cloudId;
-  }
 }
-
-customElements.define(ServerView.is, ServerView);

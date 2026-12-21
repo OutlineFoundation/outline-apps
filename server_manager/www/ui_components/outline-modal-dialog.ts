@@ -13,72 +13,78 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/paper-dialog/paper-dialog';
 
-import {Polymer} from '@polymer/polymer/lib/legacy/polymer-fn';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
+import '@material/mwc-button';
 
-export interface OutlineModalDialog extends Element {
-  open(title: string, text: string, buttons: string[]): Promise<number>;
-  close(): void;
-}
+import {css, html, LitElement} from 'lit';
+import {customElement, query, state} from 'lit/decorators.js';
 
-Polymer({
-  _template: html`
-    <style include="cloud-install-styles"></style>
-    <style>
-      :host {
-        margin: 0px;
-      }
-      h3 {
-        margin-bottom: 0;
-      }
-      paper-button {
-        color: var(--primary-green);
-      }
-    </style>
-    <paper-dialog id="dialog" modal="">
-      <h3 hidden$="[[!title]]">[[title]]</h3>
-      <div>[[text]]</div>
-      <p class="buttons">
-        <template is="dom-repeat" items="{{buttons}}">
-          <paper-button dialog-dismiss="" on-tap="buttonTapped"
-            >[[item]]</paper-button
-          >
-        </template>
-      </p>
-    </paper-dialog>
-  `,
+import {COMMON_STYLES} from './cloud-install-styles';
 
-  is: 'outline-modal-dialog',
+@customElement('outline-modal-dialog')
+export class OutlineModalDialog extends LitElement {
+  @state() private dialogTitle = '';
+  @state() private text = '';
+  @state() private buttons: string[] = [];
 
-  properties: {
-    title: String,
-    text: String,
-    buttons: Array,
-  },
+  @query('#dialog') private dialog: HTMLDialogElement;
 
-  // Returns a Promise which fulfills with the index of the button clicked.
-  open(title: string, text: string, buttons: string[]) {
-    this.title = title;
+  private fulfill: (buttonIndex: number) => void;
+
+  static get styles() {
+    return [
+      COMMON_STYLES,
+      css`
+        h3 {
+          margin-bottom: 0;
+        }
+        mwc-button {
+          --mdc-theme-primary: var(--primary-green);
+        }
+      `,
+    ];
+  }
+
+  render() {
+    return html`
+      <dialog id="dialog" @cancel=${(e: Event) => e.preventDefault()}>
+        <h3 ?hidden=${!this.dialogTitle}>${this.dialogTitle}</h3>
+        <div>${this.text}</div>
+        <p class="buttons">
+          ${this.buttons.map(
+            (button, index) =>
+              html`<mwc-button @click=${() => this.buttonTapped(index)}
+                >${button}</mwc-button
+              >`
+          )}
+        </p>
+      </dialog>
+    `;
+  }
+
+  /** @returns A Promise which fulfills with the index of the button clicked. */
+  open(title: string, text: string, buttons: string[]): Promise<number> {
+    this.dialogTitle = title;
     this.text = text;
     this.buttons = buttons;
-    this.$.dialog.open();
-    return new Promise((fulfill, reject) => {
+    if (!this.dialog.open) {
+      this.dialog.showModal();
+    }
+    return new Promise(fulfill => {
       this.fulfill = fulfill;
-      this.reject = reject;
     });
-  },
+  }
 
   close() {
-    this.$.dialog.close();
-  },
+    this.dialog.close();
+  }
 
-  buttonTapped(event: Event & {model: {index: number}}) {
+  private buttonTapped(index: number) {
+    this.dialog.close();
     if (!this.fulfill) {
       console.error('outline-modal-dialog: this.fulfill not defined');
       return;
     }
-    this.fulfill(event.model.index);
-  },
-});
+    this.fulfill(index);
+  }
+}

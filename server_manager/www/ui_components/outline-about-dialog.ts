@@ -13,91 +13,96 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/polymer/polymer-legacy';
 
-import '@polymer/paper-dialog/paper-dialog';
-import './cloud-install-styles';
-import {Polymer} from '@polymer/polymer/lib/legacy/polymer-fn';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
+import '@material/mwc-button';
 
-export interface OutlineAboutDialog extends Element {
-  open(): void;
-}
+import {css, html, LitElement} from 'lit';
+import {customElement, property, query} from 'lit/decorators.js';
+import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 
-Polymer({
-  _template: html`
-    <style include="cloud-install-styles">
-      #dialog {
-        width: 80%;
-        text-align: center;
-      }
+import {COMMON_STYLES} from './cloud-install-styles';
+import type {Localizer} from '../localization';
 
-      #outlineLogo {
-        height: 100px;
-        margin-top: 20px;
-      }
+@customElement('outline-about-dialog')
+export class OutlineAboutDialog extends LitElement {
+  @property({attribute: false}) localize: Localizer;
+  @property({type: String}) outlineVersion: string;
+  @property({type: String}) donateUrl: string;
 
-      #version {
-        font-weight: bold;
-      }
+  @query('#dialog') private dialog: HTMLDialogElement;
 
-      p {
-        margin: 20px 0 0 0;
-        text-align: left;
-      }
+  static get styles() {
+    return [
+      COMMON_STYLES,
+      css`
+        #dialog {
+          width: 80%;
+          text-align: center;
+        }
 
-      #version {
-        margin: 0;
-        text-align: center;
-      }
+        #outlineLogo {
+          height: 100px;
+          margin-top: 20px;
+        }
 
-      a {
-        color: #00ac9b;
-      }
+        p {
+          margin: 20px 0 0 0;
+          text-align: start;
+        }
 
-      #licenses {
-        min-width: 90%;
-      }
+        #version {
+          font-weight: bold;
+          margin: 0;
+          text-align: center;
+        }
 
-      #licenses code {
-        font-size: 0.7em;
-      }
-    </style>
+        a {
+          color: #00ac9b;
+        }
+      `,
+    ];
+  }
 
-    <paper-dialog id="dialog" modal="">
-      <div>
-        <img id="outlineLogo" src="images/manager-about-logo2x.png" />
-      </div>
-      <p
-        id="version"
-        inner-h-t-m-l="[[localize('about-version', 'version', outlineVersion)]]"
-      ></p>
-      <p
-        inner-h-t-m-l="[[localize('about-outline', 'shadowsocksUrl', 'https://shadowsocks.org', 'gitHubUrl', 'https://github.com/orgs/OutlineFoundation/repositories?q=outline', 'redditUrl', 'https://www.reddit.com/r/outlinevpn', 'mediumUrl', 'https://medium.com/jigsaw')]]"
-      >
-        &gt;
-      </p>
-      <p id="donate">
-        [[localize('donate-prompt')]]
-        <a href$="[[donateUrl]]">[[localize('nav-donate')]]</a>
-      </p>
-      <div class="buttons">
-        <paper-button dialog-dismiss="" autofocus=""
-          >[[localize('close')]]</paper-button
-        >
-      </div>
-    </paper-dialog>
-  `,
-
-  is: 'outline-about-dialog',
-
-  properties: {
-    localize: Function,
-    outlineVersion: String,
-    donateUrl: String,
-  },
+  render() {
+    return html`
+      <dialog id="dialog" @cancel=${(e: Event) => e.preventDefault()}>
+        <div>
+          <img id="outlineLogo" src="images/manager-about-logo2x.png" />
+        </div>
+        <p id="version">
+          ${unsafeHTML(
+            this.localize('about-version', 'version', this.outlineVersion)
+          )}
+        </p>
+        <p>
+          ${unsafeHTML(
+            this.localize(
+              'about-outline',
+              'shadowsocksUrl',
+              'https://shadowsocks.org',
+              'gitHubUrl',
+              'https://github.com/orgs/OutlineFoundation/repositories?q=outline',
+              'redditUrl',
+              'https://www.reddit.com/r/outlinevpn',
+              'mediumUrl',
+              'https://medium.com/jigsaw'
+            )
+          )}
+        </p>
+        <p id="donate">
+          ${this.localize('donate-prompt')}
+          <a href=${this.donateUrl}>${this.localize('nav-donate')}</a>
+        </p>
+        <div class="buttons">
+          <mwc-button autofocus @click=${() => this.dialog.close()}
+            >${this.localize('close')}</mwc-button
+          >
+        </div>
+      </dialog>
+    `;
+  }
 
   open() {
-    this.$.dialog.open();
-  },
-});
+    this.dialog.showModal();
+  }
+}

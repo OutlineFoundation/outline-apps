@@ -12,82 +12,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import '@polymer/polymer/polymer-legacy';
-import '@polymer/iron-pages/iron-pages';
+import '@material/mwc-button';
 import './outline-step-view';
 
-import {css, html, LitElement} from 'lit';
+import {html, LitElement} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 
 import {COMMON_STYLES} from './cloud-install-styles';
+import {OAUTH_STEP_STYLES} from './outline-do-oauth-step';
+import type {Localizer} from '../localization';
 
 @customElement('outline-gcp-oauth-step')
 export class GcpConnectAccountApp extends LitElement {
-  @property({type: Function}) onCancel: Function;
-  @property({type: Function}) localize: Function;
+  @property({attribute: false}) onCancel: () => void;
+  @property({attribute: false}) localize: Localizer;
 
   static get styles() {
-    return [
-      COMMON_STYLES,
-      css`
-        :host {
-        }
-        .container {
-          display: flex;
-          flex-direction: column;
-          justify-content: center;
-          height: 100%;
-          align-items: center;
-          padding: 132px 0;
-          font-size: 14px;
-        }
-        #connectAccount img {
-          width: 48px;
-          height: 48px;
-          margin-bottom: 12px;
-        }
-        .card {
-          display: flex;
-          flex-direction: column;
-          align-items: stretch;
-          justify-content: space-between;
-          margin: 24px 0;
-          padding: 24px;
-          background: var(--background-contrast-color);
-          box-shadow:
-            0 0 2px 0 rgba(0, 0, 0, 0.14),
-            0 2px 2px 0 rgba(0, 0, 0, 0.12),
-            0 1px 3px 0 rgba(0, 0, 0, 0.2);
-          border-radius: 2px;
-        }
-        @media (min-width: 1025px) {
-          paper-card {
-            /* Set min with for the paper-card to grow responsively. */
-            min-width: 600px;
-          }
-        }
-        .card p {
-          color: var(--light-gray);
-          width: 100%;
-          text-align: center;
-        }
-        .card paper-button {
-          color: var(--light-gray);
-          width: 100%;
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          border-radius: 2px;
-        }
-        .card paper-button[disabled] {
-          color: var(--medium-gray);
-          background: transparent;
-        }
-        /* Mirror images */
-        :host(:dir(rtl)) .mirror {
-          transform: scaleX(-1);
-        }
-      `,
-    ];
-    // TODO: RTL
+    return [COMMON_STYLES, OAUTH_STEP_STYLES];
   }
 
   render() {
@@ -96,15 +37,15 @@ export class GcpConnectAccountApp extends LitElement {
       <span slot="step-description"
         >${this.localize('oauth-connect-description')}</span
       >
-      <paper-card class="card">
+      <div class="card">
         <div class="container">
           <img src="images/gcp-logo.svg" />
           <p>${this.localize('oauth-connect-tag')}</p>
         </div>
-        <paper-button @tap="${this.onCancelTapped}"
-          >${this.localize('cancel')}</paper-button
+        <mwc-button outlined fullwidth @click=${this.onCancelTapped}
+          >${this.localize('cancel')}</mwc-button
         >
-      </paper-card>
+      </div>
     </outline-step-view>`;
   }
 

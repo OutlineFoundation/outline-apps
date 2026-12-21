@@ -13,22 +13,23 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/paper-dialog/paper-dialog';
-import '@polymer/paper-dropdown-menu/paper-dropdown-menu';
-import '@polymer/paper-item/paper-item';
-import '@polymer/paper-listbox/paper-listbox';
-import '@polymer/paper-input/paper-input';
-import '@polymer/paper-input/paper-textarea';
-// This is needed to fix the "KeyframeEffect is not defined"
-// see https://github.com/PolymerElements/paper-swatch-picker/issues/36
-import 'web-animations-js/web-animations-next.min';
 
-import {Polymer} from '@polymer/polymer/lib/legacy/polymer-fn';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
+import '@material/mwc-button';
+import '@material/mwc-list/mwc-list-item';
+import '@material/mwc-select';
+import '@material/mwc-textarea';
+import '@material/mwc-textfield';
 
-export interface OutlineFeedbackDialog extends Element {
-  open(prepopulatedMessage?: string, showInstallationFailed?: boolean): void;
-}
+import type {Select} from '@material/mwc-select';
+import type {TextArea} from '@material/mwc-textarea';
+import type {TextField} from '@material/mwc-textfield';
+
+import {css, html, LitElement} from 'lit';
+import {customElement, property, query, state} from 'lit/decorators.js';
+import {unsafeHTML} from 'lit/directives/unsafe-html.js';
+
+import {COMMON_STYLES} from './cloud-install-styles';
+import type {Localizer} from '../localization';
 
 export interface FeedbackDetail {
   feedbackCategory: string;
@@ -37,246 +38,255 @@ export interface FeedbackDetail {
   cloudProvider?: string;
 }
 
-Polymer({
-  _template: html`
-    <style include="cloud-install-styles"></style>
-    <style>
-      :host {
-        margin: 0px;
-      }
-      #feedbackWrapper {
-        margin-top: 0;
-      }
+/** The message IDs of the feedback categories, in the order they are listed. */
+const FEEDBACK_CATEGORIES = [
+  'feedback-general',
+  'feedback-install',
+  'feedback-connection',
+  'feedback-connection-others',
+  'feedback-management',
+  'feedback-suggestion',
+];
+const GENERAL_CATEGORY = FEEDBACK_CATEGORIES.indexOf('feedback-general');
+const INSTALLATION_CATEGORY = FEEDBACK_CATEGORIES.indexOf('feedback-install');
+/** The categories for which it helps to know the cloud provider of the server. */
+const CLOUD_PROVIDER_CATEGORIES = [
+  'feedback-install',
+  'feedback-connection',
+  'feedback-connection-others',
+].map(category => FEEDBACK_CATEGORIES.indexOf(category));
 
-      /*
-        This element is tricky to size.
+const CLOUD_PROVIDERS = [
+  'DigitalOcean',
+  'Amazon Web Services',
+  'Google Cloud Platform',
+];
 
-        We need to constrain its height because paper-dialog doesn't handle things well when its
-        height exceeds that of the page. max-rows isn't a reliable way to constrain the element's
-        height because it does not consider line wrapping:
-        https://github.com/PolymerElements/paper-input/issues/158
+/** Collects feedback from the user. Fires `SubmitFeedback` with a `FeedbackDetail`. */
+@customElement('outline-feedback-dialog')
+export class OutlineFeedbackDialog extends LitElement {
+  @property({attribute: false}) localize: Localizer;
 
-        By configuring a max-height and setting overflow-y:scroll on the paper-textarea we get its
-        autogrow behaviour, at the cost of always showing a vertical scrollbar (even when there is
-        just one line).
-      */
-      #userFeedback {
-        max-height: 175px;
-        overflow-x: hidden;
-        overflow-y: scroll;
-      }
-      p a {
-        color: var(--primary-green);
-      }
-      p.disclaimer {
-        margin: 0;
-        font-size: 12px;
-      }
-      paper-dropdown-menu {
-        width: 100%;
-      }
-      paper-textarea {
-        --iron-autogrow-textarea: {
-          background: #eee;
-        };
-      }
-      #feedbackExplanation {
-        display: none;
-      }
-      .installationFailed #feedbackCategory {
-        display: none;
-      }
-      .installationFailed #userFeedback {
-        background-color: #eceff1;
-        margin-top: 1em;
-      }
-      .installationFailed #feedbackExplanation {
-        display: block;
-      }
-    </style>
-    <paper-dialog id="dialog" modal="">
-      <h2>[[title]]</h2>
-      <div id="feedbackWrapper">
-        <p id="feedbackExplanation">[[feedbackExplanation]]</p>
-        <paper-dropdown-menu
-          id="feedbackCategory"
-          horizontal-align="left"
-          on-selected-item-changed="feedbackCategoryChanged"
-        >
-          <paper-listbox
-            id="feedbackCategoryListbox"
-            slot="dropdown-content"
-            class="dropdown-content"
+  @state() private dialogTitle = '';
+  @state() private feedbackExplanation = '';
+  @state() private isInstallationFailure = false;
+  @state() private selectedCategory = GENERAL_CATEGORY;
+  @state() private hasEnteredEmail = false;
+
+  @query('#dialog') private dialog: HTMLDialogElement;
+  @query('#feedbackCategory') private feedbackCategory: Select;
+  @query('#cloudProvider') private cloudProvider: Select;
+  @query('#userEmail') private userEmail: TextField;
+  @query('#userFeedback') private userFeedback: TextArea;
+
+  static get styles() {
+    return [
+      COMMON_STYLES,
+      css`
+        #feedbackWrapper {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          margin-top: 0;
+        }
+        p {
+          margin: 0;
+        }
+        p a {
+          color: var(--primary-green);
+        }
+        p.disclaimer {
+          font-size: 12px;
+        }
+        mwc-select,
+        mwc-textfield,
+        mwc-textarea {
+          --mdc-select-fill-color: transparent;
+          --mdc-text-field-fill-color: transparent;
+          width: 100%;
+        }
+        mwc-textarea {
+          --mdc-text-field-fill-color: #eee;
+        }
+        .installationFailed #feedbackCategory {
+          display: none;
+        }
+        .installationFailed mwc-textarea {
+          --mdc-text-field-fill-color: #eceff1;
+          margin-top: 1em;
+        }
+      `,
+    ];
+  }
+
+  render() {
+    const cloudProviders = [
+      ...CLOUD_PROVIDERS,
+      this.localize('feedback-other'),
+    ];
+    return html`
+      <dialog
+        id="dialog"
+        class=${this.isInstallationFailure ? 'installationFailed' : ''}
+        @cancel=${(e: Event) => e.preventDefault()}
+      >
+        <h2>${this.dialogTitle}</h2>
+        <div id="feedbackWrapper">
+          <p id="feedbackExplanation" ?hidden=${!this.isInstallationFailure}>
+            ${this.feedbackExplanation}
+          </p>
+          <mwc-select
+            id="feedbackCategory"
+            fixedMenuPosition
+            @selected=${this.feedbackCategoryChanged}
           >
-            <paper-item>[[localize('feedback-general')]]</paper-item>
-            <paper-item>[[localize('feedback-install')]]</paper-item>
-            <paper-item>[[localize('feedback-connection')]]</paper-item>
-            <paper-item>[[localize('feedback-connection-others')]]</paper-item>
-            <paper-item>[[localize('feedback-management')]]</paper-item>
-            <paper-item>[[localize('feedback-suggestion')]]</paper-item>
-          </paper-listbox>
-        </paper-dropdown-menu>
-        <paper-dropdown-menu
-          id="cloudProvider"
-          horizontal-align="left"
-          placeholder="[[localize('feedback-cloud-provider')]]"
-          hidden$="[[!shouldShowCloudProvider]]"
-          error-message="[[localize('feedback-cloud-provider-error')]]"
-        >
-          <paper-listbox
-            id="cloudProviderListbox"
-            slot="dropdown-content"
-            class="dropdown-content"
+            ${FEEDBACK_CATEGORIES.map(
+              (category, index) =>
+                html`<mwc-list-item value=${index}
+                  >${this.localize(category)}</mwc-list-item
+                >`
+            )}
+          </mwc-select>
+          <mwc-select
+            id="cloudProvider"
+            fixedMenuPosition
+            label=${this.localize('feedback-cloud-provider')}
+            ?hidden=${!this.shouldShowCloudProvider}
           >
-            <paper-item>DigitalOcean</paper-item>
-            <paper-item>Amazon Web Services</paper-item>
-            <paper-item>Google Cloud Platform</paper-item>
-            <paper-item>[[localize('feedback-other')]]</paper-item>
-          </paper-listbox>
-        </paper-dropdown-menu>
-        <paper-input
-          id="userEmail"
-          type="text"
-          placeholder="[[localize('feedback-email')]]"
-          on-value-changed="userEmailValueChanged"
-        ></paper-input>
-        <p class="disclaimer" hidden$="[[!shouldShowLanguageDisclaimer]]">
-          [[localize('feedback-disclaimer')]]
+            ${cloudProviders.map(
+              cloudProvider =>
+                html`<mwc-list-item value=${cloudProvider}
+                  >${cloudProvider}</mwc-list-item
+                >`
+            )}
+          </mwc-select>
+          <mwc-textfield
+            id="userEmail"
+            type="text"
+            placeholder=${this.localize('feedback-email')}
+            @input=${this.userEmailValueChanged}
+          ></mwc-textfield>
+          <p class="disclaimer" ?hidden=${!this.shouldShowLanguageDisclaimer}>
+            ${this.localize('feedback-disclaimer')}
+          </p>
+          <mwc-textarea
+            id="userFeedback"
+            label=${this.localize('feedback-label')}
+            rows="4"
+            validationMessage=${this.localize('feedback-error')}
+            @input=${() => this.setFeedbackMissing(false)}
+          ></mwc-textarea>
+          <p>
+            ${unsafeHTML(
+              this.localize(
+                'feedback-privacy',
+                'openLink',
+                '<a href=https://getoutline.org/policies/data-collection>',
+                'closeLink',
+                '</a>'
+              )
+            )}
+          </p>
+        </div>
+        <p class="buttons">
+          <mwc-button @click=${() => this.dialog.close()}
+            >${this.localize('cancel')}</mwc-button
+          >
+          <mwc-button autofocus @click=${this.submitTappedHandler}
+            >${this.localize('feedback-submit')}</mwc-button
+          >
         </p>
-        <paper-textarea
-          id="userFeedback"
-          type="text"
-          label="[[localize('feedback-label')]]"
-          always-float-label=""
-          rows="4"
-          error-message="[[localize('feedback-error')]]"
-          on-value-changed="userFeedbackValueChanged"
-        ></paper-textarea>
-        <p
-          inner-h-t-m-l="[[localize('feedback-privacy', 'openLink', '<a href=https://getoutline.org/policies/data-collection>', 'closeLink', '</a>')]]"
-        ></p>
-      </div>
-      <!-- end of #feedbackWrapper -->
-      <p class="buttons">
-        <paper-button dialog-dismiss="">[[localize('cancel')]]</paper-button>
-        <paper-button autofocus="" on-tap="submitTappedHandler"
-          >[[localize('feedback-submit')]]</paper-button
-        >
-      </p>
-    </paper-dialog>
-  `,
+      </dialog>
+    `;
+  }
 
-  is: 'outline-feedback-dialog',
-
-  properties: {
-    title: String,
-    feedbackExplanation: String,
-    feedbackCategories: {
-      type: Object,
-      readOnly: true,
-      value: {
-        // Maps a category to its `feedbackCategoryListbox` item index.
-        GENERAL: 0,
-        INSTALLATION: 1,
-        CONNECTION: 2,
-        CONNECTION_OTHERS: 3,
-        MANAGEMENT: 4,
-        SUGGESTIONS: 5,
-      },
-    },
-    hasEnteredEmail: {
-      type: Boolean,
-      value: false,
-    },
-    shouldShowCloudProvider: {
-      type: Boolean,
-      value: false,
-    },
-    shouldShowLanguageDisclaimer: {
-      type: Boolean,
-      computed: '_computeShouldShowLanguageDisclaimer(hasEnteredEmail)',
-    },
-    localize: {
-      type: Function,
-    },
-  },
-
-  open(prepopulatedMessage: string, showInstallationFailed: boolean) {
-    // The localized category doesn't get displayed the first time opening the
-    // dialog (or after updating language) because the selected list item won't
-    // notice the localization change.
-    // This is a known issue and here is a workaround (force the selected item change):
-    //   https://github.com/PolymerElements/paper-dropdown-menu/issues/159#issuecomment-229958448
-    this.$.feedbackCategoryListbox.selected = undefined;
-
-    // Clear all fields, in case feedback had already been entered.
+  /**
+   * Opens the dialog with every field cleared.
+   *
+   * @param prepopulatedMessage Text to pre-fill the feedback with.
+   * @param showInstallationFailed Whether the feedback is about a failed server installation.
+   */
+  async open(prepopulatedMessage?: string, showInstallationFailed?: boolean) {
+    this.isInstallationFailure = Boolean(showInstallationFailed);
     if (showInstallationFailed) {
-      this.title = this.localize('feedback-title-install');
+      this.dialogTitle = this.localize('feedback-title-install');
       this.feedbackExplanation = this.localize('feedback-explanation-install');
-      this.$.dialog.classList.add('installationFailed');
-      this.$.feedbackCategoryListbox.selected =
-        this.feedbackCategories.INSTALLATION;
     } else {
-      this.title = this.localize('feedback-title-generic');
+      this.dialogTitle = this.localize('feedback-title-generic');
       this.feedbackExplanation = '';
-      this.$.dialog.classList.remove('installationFailed');
-      this.$.feedbackCategoryListbox.selected = this.feedbackCategories.GENERAL;
     }
-    this.$.userFeedback.invalid = false;
-    this.$.userFeedback.value = prepopulatedMessage || '';
-    this.$.userEmail.value = '';
-    this.$.cloudProviderListbox.selected = undefined;
-    this.$.dialog.open();
-  },
+    this.hasEnteredEmail = false;
+    this.dialog.showModal();
 
-  submitTappedHandler() {
+    // The selects can only lay themselves out, and so display their value, once they are visible.
+    await this.updateComplete;
+    this.feedbackCategory.select(
+      showInstallationFailed ? INSTALLATION_CATEGORY : GENERAL_CATEGORY
+    );
+    this.cloudProvider.select(-1);
+    this.userEmail.value = '';
+    this.userFeedback.value = prepopulatedMessage || '';
+    // Hide the error message of a previous attempt to submit empty feedback.
+    this.setFeedbackMissing(false);
+    await Promise.all([
+      this.feedbackCategory.layout(),
+      this.cloudProvider.layout(),
+    ]);
+  }
+
+  private get shouldShowCloudProvider() {
+    return CLOUD_PROVIDER_CATEGORIES.includes(this.selectedCategory);
+  }
+
+  /**
+   * Whether the user will be contacted and the window's locale is not English (e.g. EN, en-US).
+   */
+  private get shouldShowLanguageDisclaimer() {
+    return !window.navigator.language.match(/^en/i) && this.hasEnteredEmail;
+  }
+
+  private submitTappedHandler() {
     // Verify that userFeedback is entered.
-    if (!this.$.userFeedback.value) {
-      this.$.userFeedback.invalid = true;
+    if (!this.userFeedback.value) {
+      this.setFeedbackMissing(true);
       return;
     }
     const data: FeedbackDetail = {
-      feedbackCategory: this.$.feedbackCategory.selectedItemLabel,
-      userFeedback: this.$.userFeedback.value,
-      userEmail: this.$.userEmail.value,
+      feedbackCategory: this.localize(
+        FEEDBACK_CATEGORIES[this.selectedCategory]
+      ),
+      userFeedback: this.userFeedback.value,
+      userEmail: this.userEmail.value,
     };
-    const selectedCloudProvider = this.$.cloudProvider.selectedItemLabel;
+    const selectedCloudProvider = this.cloudProvider.value;
     if (this.shouldShowCloudProvider && !!selectedCloudProvider) {
       data.cloudProvider = selectedCloudProvider;
     }
-    this.fire('SubmitFeedback', data);
-    this.$.dialog.close();
-  },
+    this.dispatchEvent(
+      new CustomEvent('SubmitFeedback', {
+        bubbles: true,
+        composed: true,
+        detail: data,
+      })
+    );
+    this.dialog.close();
+  }
 
-  userEmailValueChanged() {
-    this.hasEnteredEmail = !!this.$.userEmail.value;
-  },
+  /** Shows or hides the error message that asks the user to enter their feedback. */
+  private setFeedbackMissing(isMissing: boolean) {
+    this.userFeedback.setCustomValidity(
+      isMissing ? this.localize('feedback-error') : ''
+    );
+    this.userFeedback.reportValidity();
+  }
 
-  feedbackCategoryChanged() {
-    const selectedCategory = this.$.feedbackCategoryListbox.selected;
-    if (
-      selectedCategory === this.feedbackCategories.INSTALLATION ||
-      selectedCategory === this.feedbackCategories.CONNECTION ||
-      selectedCategory === this.feedbackCategories.CONNECTION_OTHERS
-    ) {
-      this.shouldShowCloudProvider = true;
-    } else {
-      this.shouldShowCloudProvider = false;
+  private userEmailValueChanged() {
+    this.hasEnteredEmail = !!this.userEmail.value;
+  }
+
+  private feedbackCategoryChanged(event: CustomEvent<{index: number}>) {
+    if (event.detail.index >= 0) {
+      this.selectedCategory = event.detail.index;
     }
-    this.$.dialog.notifyResize();
-  },
-
-  userFeedbackValueChanged() {
-    // Hides any error message when the user starts typing feedback.
-    this.$.userFeedback.invalid = false;
-
-    // Make the paper-dialog (vertically) re-center.
-    this.$.dialog.notifyResize();
-  },
-
-  // Returns whether the window's locale is English (i.e. EN, en-US) and the user has
-  // entered their email.
-  _computeShouldShowLanguageDisclaimer(hasEnteredEmail: boolean) {
-    return !window.navigator.language.match(/^en/i) && hasEnteredEmail;
-  },
-});
+  }
+}

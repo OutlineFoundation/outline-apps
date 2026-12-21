@@ -13,20 +13,21 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/paper-progress/paper-progress';
-import '@polymer/paper-button/paper-button';
+import '@material/mwc-button';
+import '@material/mwc-linear-progress';
 import './outline-progress-spinner';
 import './outline-step-view';
 import {css, html, LitElement} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 
 import {COMMON_STYLES} from './cloud-install-styles';
+import type {Localizer} from '../localization';
 
 @customElement('outline-server-progress-step')
 export class OutlineServerProgressStep extends LitElement {
   @property({type: String}) serverName: string;
   @property({type: Number}) progress = 0;
-  @property({type: Function}) localize: Function;
+  @property({attribute: false}) localize: Localizer;
 
   static get styles() {
     return [
@@ -59,11 +60,9 @@ export class OutlineServerProgressStep extends LitElement {
         outline-progress-spinner {
           margin-top: 72px;
         }
-        paper-button {
-          width: 100%;
-          border: 1px solid var(--light-gray);
-          border-radius: 2px;
-          color: var(--light-gray);
+        mwc-button {
+          --mdc-theme-primary: var(--light-gray);
+          --mdc-button-outline-color: var(--light-gray);
         }
       `,
     ];
@@ -76,20 +75,24 @@ export class OutlineServerProgressStep extends LitElement {
         >${this.localize('setup-do-description')}</span
       >
       <span slot="step-action">
-        <paper-button id="cancelButton" @tap="${this.handleCancelTapped}">
+        <mwc-button
+          id="cancelButton"
+          outlined
+          fullwidth
+          @click="${this.handleCancelTapped}"
+        >
           ${this.localize('cancel')}
-        </paper-button>
+        </mwc-button>
       </span>
       <div class="card">
         <outline-progress-spinner></outline-progress-spinner>
         <div class="servername">
           <p>${this.serverName}</p>
         </div>
-        <paper-progress
+        <mwc-linear-progress
           id="bar"
-          class="transiting"
-          value="${100 * this.progress}"
-        ></paper-progress>
+          .progress="${this.progress}"
+        ></mwc-linear-progress>
       </div>
     </outline-step-view>`;
   }

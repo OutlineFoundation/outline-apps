@@ -13,536 +13,472 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/polymer/polymer-legacy';
-import '@polymer/iron-collapse/iron-collapse';
-import '@polymer/iron-icon/iron-icon';
-import '@polymer/iron-icons/iron-icons';
-import '@polymer/paper-button/paper-button';
-import '@polymer/paper-dialog/paper-dialog';
-import '@polymer/paper-input/paper-textarea';
-import '@polymer/paper-progress/paper-progress';
-import './cloud-install-styles';
+
+import '@material/mwc-button';
+import '@material/mwc-icon';
+import '@material/mwc-linear-progress';
 import './outline-cloud-instructions-view';
 import './outline-step-view';
 import './style.css';
 
-import type {IronCollapseElement} from '@polymer/iron-collapse/iron-collapse';
-import type {IronIconElement} from '@polymer/iron-icon/iron-icon';
-import {Polymer} from '@polymer/polymer/lib/legacy/polymer-fn';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
+import {css, html, LitElement, nothing} from 'lit';
+import {customElement, property, query, state} from 'lit/decorators.js';
+import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 
-export interface OutlineManualServerEntry extends Element {
-  clear(): void;
-  cancelTapped(): void;
-  cloudProvider: 'generic' | 'aws' | 'gcp';
-  enableDoneButton: boolean;
-  showConnection: boolean;
-}
+import {COMMON_STYLES} from './cloud-install-styles';
+import type {Localizer} from '../localization';
 
-Polymer({
-  _template: html`
-    <style include="cloud-install-styles"></style>
-    <style>
-      :host {
-        text-align: center;
-        --code-mixin: {
-          color: var(--dark-gray);
+const SERVER_CONFIG_PLACEHOLDER =
+  '{"apiUrl":"https://xxx.xxx.xxx.xxx:xxxxx/xxxxxxxxxxxxxxxxxxxxxx","certSha256":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}';
+
+const CLOSE_LINK = '<mwc-icon>open_in_new</mwc-icon></a>';
+
+type CloudProvider = 'generic' | 'aws' | 'gcp';
+
+/**
+ * Walks the user through installing Outline on a server they manage. Fires `ManualServerEdited`
+ * and `ManualServerEntered` with the server configuration typed by the user,
+ * `ManualServerEntryCancelled`, and `ConnectGcpAccountRequested`.
+ */
+@customElement('outline-manual-server-entry')
+export class OutlineManualServerEntry extends LitElement {
+  @property({type: Boolean}) showConnection = false;
+  @property({type: String}) cloudProvider: CloudProvider = 'generic';
+  @property({type: Boolean}) enableDoneButton = false;
+  @property({attribute: false}) localize: Localizer;
+
+  @state() private showGcpInstructions = false;
+  @state() private showAwsInstructions = false;
+
+  @query('#serverConfig') private serverConfig: HTMLTextAreaElement;
+
+  static get styles() {
+    return [
+      COMMON_STYLES,
+      css`
+        :host {
+          text-align: center;
+        }
+        .card {
+          color: var(--light-gray);
+          margin: 24px 0;
+          text-align: start;
+        }
+        .section {
+          padding: 24px 12px;
+          background: var(--background-contrast-color);
+          border-radius: 2px;
+        }
+        .section:not(:first-child) {
+          margin-top: 8px;
+        }
+        .section-header {
+          padding: 0 6px 0;
+          display: flex;
+        }
+        .instructions {
+          font-size: 16px;
+          line-height: 26px;
+          margin-inline-start: 16px;
+          flex: 2;
+        }
+        .stepcircle {
+          height: 26px;
+          width: 26px;
           font-size: 14px;
+          border-radius: 50%;
+          float: inline-start;
+          vertical-align: middle;
+          color: #000;
+          background-color: #fff;
+          margin: auto;
+          text-align: center;
+          line-height: 26px;
+        }
+        .drop-down,
+        .drop-down mwc-icon {
+          color: #fff;
+        }
+        .drop-down > * {
+          vertical-align: middle;
+        }
+        .drop-down span {
+          margin: 0 6px;
+        }
+        .drop-down:hover {
+          cursor: pointer;
+        }
+        /* This element surrounds the copy and paste elements. */
+        .section-content {
+          margin-block: 24px 0;
+          margin-inline: 48px 12px;
+          padding: 24px;
+          background-color: #eceff1;
+          border-radius: 4px;
+        }
+        .section-content-instructions {
+          margin: 24px 12px;
+        }
+        .section-content-instructions li {
+          margin-bottom: 24px;
+        }
+        .section-content-instructions a {
+          color: #00bfa5;
+        }
+        .section-content-instructions mwc-icon {
+          --mdc-icon-size: 16px;
+          color: #00bfa5;
+          margin-inline-start: 4px;
+          vertical-align: middle;
+        }
+        #gcp-tag {
+          font-weight: 500;
+          letter-spacing: 0.05em;
+          font-size: 10px;
+          margin-bottom: 8px;
+          text-transform: uppercase;
+          color: var(--light-gray);
+        }
+        #gcp-new-flow-promo {
+          padding: 24px;
+          border: 1px solid var(--border-color);
+          cursor: pointer;
+          font-size: 16px;
+          margin-top: unset;
+        }
+        /* The command and the server configuration are always left-to-right. */
+        #command,
+        #serverConfig {
+          color: var(--dark-gray);
+          direction: ltr;
           font-family: RobotoMono-Regular, monospace;
+          font-size: 14px;
           line-height: 24px;
+          text-align: left;
           word-break: break-all;
         }
-      }
-      .card {
-        color: var(--light-gray);
-        margin: 24px 0;
-        text-align: left;
-      }
-      .section {
-        padding: 24px 12px;
-        background: var(--background-contrast-color);
-        border-radius: 2px;
-      }
-      .section:not(:first-child) {
-        margin-top: 8px;
-      }
-      .section-header {
-        padding: 0 6px 0;
-        display: flex;
-      }
-      .instructions {
-        font-size: 16px;
-        line-height: 26px;
-        margin-left: 16px;
-        flex: 2;
-      }
-      .stepcircle {
-        height: 26px;
-        width: 26px;
-        font-size: 14px;
-        border-radius: 50%;
-        float: left;
-        vertical-align: middle;
-        color: #000;
-        background-color: #fff;
-        margin: auto;
-        text-align: center;
-        line-height: 26px;
-      }
-      .drop-down,
-      .drop-down iron-icon {
-        color: #fff;
-      }
-      .drop-down > * {
-        vertical-align: middle;
-      }
-      .drop-down span {
-        margin: 0 6px;
-      }
-      .drop-down:hover {
-        cursor: pointer;
-      }
-      /* This element surrounds the copy and paste elements. */
-      .section-content {
-        margin: 24px 12px 0 48px;
-        padding: 24px;
-        background-color: #eceff1;
-        border-radius: 4px;
-      }
-      .section-content-instructions {
-        margin: 24px 12px;
-      }
-      .section-content-instructions li {
-        margin-bottom: 24px;
-      }
-      .section-content-instructions a {
-        color: #00bfa5;
-      }
-      .section-content-instructions iron-icon {
-        color: #00bfa5;
-        width: 16px;
-        height: 16px;
-        margin-left: 4px;
-        vertical-align: middle;
-      }
-      paper-textarea {
-        --iron-autogrow-textarea: {
-          @apply --code-mixin;
+        #serverConfig {
+          background: transparent;
+          border: none;
+          box-sizing: border-box;
+          display: block;
+          outline: none;
+          padding: 0;
+          resize: none;
+          width: 100%;
         }
-        --paper-input-container-underline: {
-          display: none;
+        #button-row {
+          display: flex;
+          justify-content: space-between;
+          padding-block: 0 24px;
+          padding-inline: 60px 24px;
+          background-color: var(--background-contrast-color);
         }
-        --paper-input-container-underline-focus: {
-          display: none;
+        #button-row mwc-button {
+          width: 45%;
         }
-      }
-      #gcp-tag {
-        font-weight: 500;
-        letter-spacing: 0.05em;
-        font-size: 10px;
-        margin-bottom: 8px;
-        text-transform: uppercase;
-        color: var(--light-gray);
-      }
-      #gcp-new-flow-promo {
-        padding: 24px;
-        border: 1px solid var(--border-color);
-        cursor: pointer;
-        font-size: 16px;
-        margin-top: unset;
-      }
-      /* rtl:ignore */
-      .code,
-      #command,
-      paper-textarea {
-        direction: ltr;
-        text-align: left;
-        @apply --code-mixin;
-      }
-      iron-icon {
-        display: inline-block;
-        vertical-align: top;
-        color: black;
-      }
-      #button-row {
-        display: flex;
-        justify-content: space-between;
-        padding: 0 24px 24px 60px;
-        background-color: var(--background-contrast-color);
-      }
-      paper-button {
-        margin: 0;
-      }
-      paper-progress {
-        margin: 0;
-      }
-      #cancelButton {
-        color: var(--light-gray);
-        border: 1px solid var(--border-color);
-        border-radius: 2px;
-        width: 45%;
-      }
-      #doneButton {
-        border-radius: 2px;
-        width: 45%;
-        background-color: var(--primary-green);
-        color: var(--light-gray);
-      }
-      #doneButton[disabled] {
-        background-color: var(--border-color);
-      }
-      #aws-logo {
-        vertical-align: top;
-      }
-    </style>
-    <outline-step-view>
-      <span slot="step-title">[[localize('manual-server-title')]]</span>
-      <span slot="step-description">[[serverDescription]]</span>
+        #cancelButton {
+          --mdc-theme-primary: var(--light-gray);
+          --mdc-button-outline-color: var(--border-color);
+        }
+        #doneButton {
+          --mdc-theme-primary: var(--primary-green);
+          --mdc-theme-on-primary: var(--light-gray);
+          --mdc-button-disabled-fill-color: var(--border-color);
+          --mdc-button-disabled-ink-color: var(--medium-gray);
+        }
+        #aws-logo {
+          vertical-align: top;
+        }
+      `,
+    ];
+  }
 
-      <div class="card">
-        <!-- GCP -->
-        <div
-          id="gcp-new-flow-promo"
-          class="section-content-instructions"
-          on-tap="gcpNewFlowTapped"
-          hidden$="[[!isCloudProviderGcp]]"
+  render() {
+    const isGcp = this.cloudProvider === 'gcp';
+    const isAws = this.cloudProvider === 'aws';
+    const installScriptStepNumber = this.cloudProvider === 'generic' ? 1 : 2;
+    return html`
+      <outline-step-view>
+        <span slot="step-title">${this.localize('manual-server-title')}</span>
+        <span slot="step-description">${this.serverDescription}</span>
+
+        <div class="card">
+          ${isGcp ? this.renderGcpInstructions() : nothing}
+          ${isAws ? this.renderAwsInstructions() : nothing}
+          <!-- Install command -->
+          <div class="section">
+            <div class="section-header">
+              <!-- TODO(alalama): localize numbers  -->
+              <span class="stepcircle">${installScriptStepNumber}</span>
+              <div class="instructions">
+                ${this.localize('manual-server-install-run')}
+              </div>
+            </div>
+            <div class="section-content">
+              <div id="command">
+                sudo bash -c "$(wget -qO-
+                https://raw.githubusercontent.com/OutlineFoundation/outline-apps/master/server_manager/install_scripts/install_server.sh)"
+              </div>
+            </div>
+          </div>
+          <!-- Paste input -->
+          <div class="section">
+            <div class="section-header">
+              <span class="stepcircle">${installScriptStepNumber + 1}</span>
+              <div class="instructions">
+                ${this.localize('manual-server-install-paste')}
+              </div>
+            </div>
+            <div class="section-content">
+              <textarea
+                id="serverConfig"
+                placeholder=${SERVER_CONFIG_PLACEHOLDER}
+                rows="4"
+                spellcheck="false"
+                @input=${this.onServerConfigChanged}
+              ></textarea>
+            </div>
+          </div>
+          <div id="button-row">
+            <mwc-button id="cancelButton" outlined @click=${this.cancelTapped}
+              >${this.localize('cancel')}</mwc-button
+            >
+            <mwc-button
+              id="doneButton"
+              unelevated
+              ?disabled=${!this.enableDoneButton}
+              @click=${this.doneTapped}
+              >${this.localize('done')}</mwc-button
+            >
+          </div>
+          <mwc-linear-progress
+            indeterminate
+            ?hidden=${!this.showConnection}
+          ></mwc-linear-progress>
+        </div>
+      </outline-step-view>
+    `;
+  }
+
+  private renderGcpInstructions() {
+    return html`
+      <div
+        id="gcp-new-flow-promo"
+        class="section-content-instructions"
+        @click=${this.gcpNewFlowTapped}
+      >
+        <div id="gcp-tag">${this.localize('experimental')}</div>
+        <a
+          >${this.localize('setup-gcp-promo')}<mwc-icon
+            >open_in_new</mwc-icon
+          ></a
         >
-          <div id="gcp-tag">[[localize('experimental')]]</div>
-          <a
-            >[[localize('setup-gcp-promo')]]<iron-icon
-              icon="open-in-new"
-            ></iron-icon
-          ></a>
-        </div>
-        <div class="section" hidden$="[[!isCloudProviderGcp]]">
-          <div class="section-header">
-            <!-- TODO(alalama): localize numbers  -->
-            <span class="stepcircle">1</span>
-            <div class="instructions">[[localize('gcp-create-server')]]</div>
-            <div class="drop-down" on-tap="_toggleGcpCreateServerDropDown">
-              <img src="images/gcp-logo.svg" />
-              <span>[[localize('manual-server-instructions')]]</span>
-              <iron-icon
-                id="gcpCreateServerDropDownIcon"
-                icon="arrow-drop-down"
-              ></iron-icon>
-            </div>
-          </div>
-          <iron-collapse
-            id="gcpCreateServerDropDown"
-            class="instructions-collapse"
-          >
-            <div class="section-content-instructions">
-              <outline-cloud-instructions-view
-                title="[[localize('gcp-create-project')]]"
-                thumbnail-path="images/gcp-create-project-thumbnail.webp"
-                image-path="images/gcp-create-project-screenshot.webp"
-                localize="[[localize]]"
-              >
-                <ol>
-                  <li
-                    inner-h-t-m-l="[[localize('gcp-create-new-project', 'openLink', '<a href=https://console.cloud.google.com/projectcreate>', 'closeLink', '<iron-icon icon=open-in-new></iron-icon></a>')]]"
-                  ></li>
-                  <li>[[localize('gcp-name-your-project')]]</li>
-                  <li>[[localize('gcp-click-create')]]</li>
-                </ol>
-              </outline-cloud-instructions-view>
-            </div>
-            <div class="section-content-instructions">
-              <outline-cloud-instructions-view
-                title="[[localize('manual-server-create-firewall')]]"
-                thumbnail-path="images/gcp-thumbnail-1.webp"
-                image-path="images/gcp-screenshot-1.webp"
-                localize="[[localize]]"
-              >
-                <ol>
-                  <li
-                    inner-h-t-m-l="[[localize('gcp-firewall-create-0', 'openLink', '<a href=https://console.cloud.google.com/networking/firewalls/add>', 'closeLink', '<iron-icon icon=open-in-new></iron-icon></a>')]]"
-                  ></li>
-                  <li>[[localize('gcp-firewall-create-1')]]</li>
-                  <li>[[localize('gcp-firewall-create-2')]]</li>
-                  <li>[[localize('gcp-firewall-create-3')]]</li>
-                  <li>[[localize('gcp-firewall-create-4')]]</li>
-                  <li>[[localize('gcp-click-create')]]</li>
-                </ol>
-              </outline-cloud-instructions-view>
-            </div>
-            <div class="section-content-instructions">
-              <outline-cloud-instructions-view
-                title="[[localize('gcp-create-vm')]]"
-                thumbnail-path="images/gcp-create-instance-thumbnail.webp"
-                image-path="images/gcp-create-instance-screenshot.webp"
-                localize="[[localize]]"
-              >
-                <ol>
-                  <li
-                    inner-h-t-m-l="[[localize('gcp-create-new-vm', 'openLink', '<a href=https://console.cloud.google.com/compute/instancesAdd>', 'closeLink', '<iron-icon icon=open-in-new></iron-icon></a>')]]"
-                  ></li>
-                  <li>[[localize('gcp-type-outline-server')]]</li>
-                  <li>[[localize('gcp-select-region')]]</li>
-                  <li>[[localize('gcp-select-machine-type')]]</li>
-                  <li>[[localize('gcp-select-networking')]]</li>
-                  <li>[[localize('gcp-type-network-tag')]]</li>
-                  <li>[[localize('gcp-click-create')]]</li>
-                </ol>
-              </outline-cloud-instructions-view>
-            </div>
-          </iron-collapse>
-        </div>
-        <!-- AWS -->
-        <div class="section" hidden$="[[!isCloudProviderAws]]">
-          <div class="section-header">
-            <span class="stepcircle">1</span>
-            <div class="instructions">
-              [[localize('manual-server-firewall')]]
-            </div>
-            <div class="drop-down" on-tap="_toggleAwsDropDown">
-              <img id="aws-logo" src="images/aws-logo.svg" />
-              <span>[[localize('manual-server-instructions')]]</span>
-              <iron-icon
-                id="awsDropDownIcon"
-                icon="arrow-drop-down"
-              ></iron-icon>
-            </div>
-          </div>
-          <iron-collapse id="awsDropDown" class="instructions-collapse">
-            <div class="section-content-instructions">
-              <outline-cloud-instructions-view
-                title="[[localize('manual-server-create-group')]]"
-                thumbnail-path="images/aws-lightsail-thumbnail.webp"
-                image-path="images/aws-lightsail-setup.webp"
-                localize="[[localize]]"
-              >
-                <ol>
-                  <li
-                    inner-h-t-m-l="[[localize('aws-lightsail-firewall-0', 'openLink', '<a href=https://lightsail.aws.amazon.com>', 'closeLink', '<iron-icon icon=open-in-new></iron-icon></a>')]]"
-                  ></li>
-                  <li>[[localize('aws-lightsail-firewall-1')]]</li>
-                  <li>[[localize('aws-lightsail-firewall-2')]]</li>
-                  <li>[[localize('aws-lightsail-firewall-3')]]</li>
-                  <li>[[localize('aws-lightsail-firewall-4')]]</li>
-                  <li>[[localize('aws-lightsail-firewall-5')]]</li>
-                  <li>[[localize('aws-lightsail-firewall-6')]]</li>
-                  <li>[[localize('aws-lightsail-firewall-7')]]</li>
-                </ol>
-              </outline-cloud-instructions-view>
-            </div>
-          </iron-collapse>
-        </div>
-        <!-- Install command -->
-        <div class="section">
-          <div class="section-header">
-            <span class="stepcircle">[[installScriptStepNumber]]</span>
-            <div class="instructions">
-              [[localize('manual-server-install-run')]]
-            </div>
-          </div>
-          <div class="section-content">
-            <div id="command">
-              sudo bash -c "$(wget -qO-
-              https://raw.githubusercontent.com/OutlineFoundation/outline-apps/master/server_manager/install_scripts/install_server.sh)"
-            </div>
-          </div>
-        </div>
-        <!-- Paste input -->
-        <div class="section">
-          <div class="section-header">
-            <span class="stepcircle">[[pasteJsonStepNumber]]</span>
-            <div class="instructions">
-              [[localize('manual-server-install-paste')]]
-            </div>
-          </div>
-          <div class="section-content">
-            <paper-textarea
-              id="serverConfig"
-              type="text"
-              placeholder$="[[placeholderText]]"
-              class="code"
-              rows="4"
-              max-rows="4"
-              no-label-float=""
-              on-value-changed="onServerConfigChanged"
-            ></paper-textarea>
-          </div>
-        </div>
-        <div id="button-row">
-          <paper-button
-            id="cancelButton"
-            on-tap="cancelTapped"
-            class="secondary"
-            >[[localize('cancel')]]</paper-button
-          >
-          <paper-button
-            id="doneButton"
-            on-tap="doneTapped"
-            class="primary"
-            disabled$="[[!enableDoneButton]]"
-            >[[localize('done')]]</paper-button
-          >
-        </div>
-        <paper-progress
-          hidden$="[[!showConnection]]"
-          indeterminate=""
-          class="slow"
-        ></paper-progress>
       </div>
-    </outline-step-view>
-  `,
+      <div class="section">
+        <div class="section-header">
+          <span class="stepcircle">1</span>
+          <div class="instructions">${this.localize('gcp-create-server')}</div>
+          <div
+            class="drop-down"
+            @click=${() => {
+              this.showGcpInstructions = !this.showGcpInstructions;
+            }}
+          >
+            <img src="images/gcp-logo.svg" />
+            <span>${this.localize('manual-server-instructions')}</span>
+            <mwc-icon
+              >${this.showGcpInstructions
+                ? 'arrow_drop_up'
+                : 'arrow_drop_down'}</mwc-icon
+            >
+          </div>
+        </div>
+        <div ?hidden=${!this.showGcpInstructions}>
+          <div class="section-content-instructions">
+            <outline-cloud-instructions-view
+              .heading=${this.localize('gcp-create-project')}
+              thumbnail-path="images/gcp-create-project-thumbnail.webp"
+              image-path="images/gcp-create-project-screenshot.webp"
+              .localize=${this.localize}
+            >
+              <ol>
+                <li>
+                  ${this.localizeLink(
+                    'gcp-create-new-project',
+                    'https://console.cloud.google.com/projectcreate'
+                  )}
+                </li>
+                <li>${this.localize('gcp-name-your-project')}</li>
+                <li>${this.localize('gcp-click-create')}</li>
+              </ol>
+            </outline-cloud-instructions-view>
+          </div>
+          <div class="section-content-instructions">
+            <outline-cloud-instructions-view
+              .heading=${this.localize('manual-server-create-firewall')}
+              thumbnail-path="images/gcp-thumbnail-1.webp"
+              image-path="images/gcp-screenshot-1.webp"
+              .localize=${this.localize}
+            >
+              <ol>
+                <li>
+                  ${this.localizeLink(
+                    'gcp-firewall-create-0',
+                    'https://console.cloud.google.com/networking/firewalls/add'
+                  )}
+                </li>
+                <li>${this.localize('gcp-firewall-create-1')}</li>
+                <li>${this.localize('gcp-firewall-create-2')}</li>
+                <li>${this.localize('gcp-firewall-create-3')}</li>
+                <li>${this.localize('gcp-firewall-create-4')}</li>
+                <li>${this.localize('gcp-click-create')}</li>
+              </ol>
+            </outline-cloud-instructions-view>
+          </div>
+          <div class="section-content-instructions">
+            <outline-cloud-instructions-view
+              .heading=${this.localize('gcp-create-vm')}
+              thumbnail-path="images/gcp-create-instance-thumbnail.webp"
+              image-path="images/gcp-create-instance-screenshot.webp"
+              .localize=${this.localize}
+            >
+              <ol>
+                <li>
+                  ${this.localizeLink(
+                    'gcp-create-new-vm',
+                    'https://console.cloud.google.com/compute/instancesAdd'
+                  )}
+                </li>
+                <li>${this.localize('gcp-type-outline-server')}</li>
+                <li>${this.localize('gcp-select-region')}</li>
+                <li>${this.localize('gcp-select-machine-type')}</li>
+                <li>${this.localize('gcp-select-networking')}</li>
+                <li>${this.localize('gcp-type-network-tag')}</li>
+                <li>${this.localize('gcp-click-create')}</li>
+              </ol>
+            </outline-cloud-instructions-view>
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
-  is: 'outline-manual-server-entry',
+  private renderAwsInstructions() {
+    return html`
+      <div class="section">
+        <div class="section-header">
+          <span class="stepcircle">1</span>
+          <div class="instructions">
+            ${this.localize('manual-server-firewall')}
+          </div>
+          <div
+            class="drop-down"
+            @click=${() => {
+              this.showAwsInstructions = !this.showAwsInstructions;
+            }}
+          >
+            <img id="aws-logo" src="images/aws-logo.svg" />
+            <span>${this.localize('manual-server-instructions')}</span>
+            <mwc-icon
+              >${this.showAwsInstructions
+                ? 'arrow_drop_up'
+                : 'arrow_drop_down'}</mwc-icon
+            >
+          </div>
+        </div>
+        <div ?hidden=${!this.showAwsInstructions}>
+          <div class="section-content-instructions">
+            <outline-cloud-instructions-view
+              .heading=${this.localize('manual-server-create-group')}
+              thumbnail-path="images/aws-lightsail-thumbnail.webp"
+              image-path="images/aws-lightsail-setup.webp"
+              .localize=${this.localize}
+            >
+              <ol>
+                <li>
+                  ${this.localizeLink(
+                    'aws-lightsail-firewall-0',
+                    'https://lightsail.aws.amazon.com'
+                  )}
+                </li>
+                <li>${this.localize('aws-lightsail-firewall-1')}</li>
+                <li>${this.localize('aws-lightsail-firewall-2')}</li>
+                <li>${this.localize('aws-lightsail-firewall-3')}</li>
+                <li>${this.localize('aws-lightsail-firewall-4')}</li>
+                <li>${this.localize('aws-lightsail-firewall-5')}</li>
+                <li>${this.localize('aws-lightsail-firewall-6')}</li>
+                <li>${this.localize('aws-lightsail-firewall-7')}</li>
+              </ol>
+            </outline-cloud-instructions-view>
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
-  properties: {
-    placeholderText: {
-      type: String,
-      value:
-        '{"apiUrl":"https://xxx.xxx.xxx.xxx:xxxxx/xxxxxxxxxxxxxxxxxxxxxx","certSha256":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}',
-    },
-    showConnection: Boolean,
-    cloudProvider: {
-      type: String,
-      value: 'generic',
-    },
-    cloudProviderName: {
-      type: String,
-      computed: '_computeCloudProviderName(cloudProvider)',
-    },
-    serverDescription: {
-      type: String,
-      computed:
-        '_computeServerDescription(cloudProvider, cloudProviderName, language)',
-    },
-    isCloudProviderAws: {
-      type: Boolean,
-      computed: '_computeIsCloudProviderAws(cloudProvider)',
-    },
-    isCloudProviderGcp: {
-      type: Boolean,
-      computed: '_computeIsCloudProviderGcp(cloudProvider)',
-    },
-    isGenericCloudProvider: {
-      type: Boolean,
-      computed: '_computeIsGenericCloudProvider(cloudProvider)',
-    },
-    installScriptStepNumber: {
-      type: Number,
-      computed: '_computeInstallScriptStepNumber(isGenericCloudProvider)',
-    },
-    pasteJsonStepNumber: {
-      type: Number,
-      computed: '_computePasteJsonStepNumber(installScriptStepNumber)',
-    },
-    enableDoneButton: {
-      type: Boolean,
-      value: false,
-    },
-    localize: {
-      type: Function,
-    },
-  },
+  /** Localizes a message whose `openLink` and `closeLink` placeholders wrap a link to `url`. */
+  private localizeLink(messageId: string, url: string) {
+    return unsafeHTML(
+      this.localize(
+        messageId,
+        'openLink',
+        `<a href=${url}>`,
+        'closeLink',
+        CLOSE_LINK
+      )
+    );
+  }
 
-  doneTapped() {
+  private get serverDescription() {
+    switch (this.cloudProvider) {
+      case 'aws':
+        return this.localize(
+          'manual-server-description',
+          'cloudProvider',
+          'Amazon Web Services'
+        );
+      case 'gcp':
+        return this.localize(
+          'manual-server-description',
+          'cloudProvider',
+          'Google Cloud Platform'
+        );
+      default:
+        return this.localize('manual-server-description-generic');
+    }
+  }
+
+  private fire(eventName: string, detail?: object) {
+    this.dispatchEvent(
+      new CustomEvent(eventName, {bubbles: true, composed: true, detail})
+    );
+  }
+
+  private doneTapped() {
     this.showConnection = true;
-    this.fire('ManualServerEntered', {
-      userInput: this.$.serverConfig.value,
-    });
-  },
+    this.fire('ManualServerEntered', {userInput: this.serverConfig.value});
+  }
 
   cancelTapped() {
     this.fire('ManualServerEntryCancelled');
-  },
+  }
 
-  gcpNewFlowTapped() {
+  private gcpNewFlowTapped() {
     this.fire('ConnectGcpAccountRequested');
-  },
+  }
 
   clear() {
-    this.$.serverConfig.value = '';
     this.showConnection = false;
-    for (const dropdown of this.root.querySelectorAll(
-      '.instructions-collapse'
-    )) {
-      dropdown.hide();
+    this.showGcpInstructions = false;
+    this.showAwsInstructions = false;
+    if (this.serverConfig) {
+      this.serverConfig.value = '';
+      this.onServerConfigChanged();
     }
-  },
+  }
 
-  _computeCloudProviderName(cloudProvider: string) {
-    switch (cloudProvider) {
-      case 'aws':
-        return 'Amazon Web Services';
-      case 'gcp':
-        return 'Google Cloud Platform';
-      default:
-        return '';
-    }
-  },
-
-  _computeServerDescription(
-    cloudProvider: string,
-    cloudProviderName: string,
-    _language: string
-  ) {
-    return cloudProvider === 'generic'
-      ? this.localize('manual-server-description-generic')
-      : this.localize(
-          'manual-server-description',
-          'cloudProvider',
-          cloudProviderName
-        );
-  },
-
-  _computeIsCloudProviderAws(cloudProvider: string) {
-    return cloudProvider === 'aws';
-  },
-
-  _computeIsCloudProviderGcp(cloudProvider: string) {
-    return cloudProvider === 'gcp';
-  },
-
-  _computeIsGenericCloudProvider(cloudProvider: string) {
-    return cloudProvider === 'generic';
-  },
-
-  _computeInstallScriptStepNumber(isGenericCloudProvider: boolean) {
-    return isGenericCloudProvider ? 1 : 2;
-  },
-
-  _computePasteJsonStepNumber(installScriptStepNumber: number) {
-    return installScriptStepNumber + 1;
-  },
-
-  _toggleAwsDropDown() {
-    this._toggleDropDown(this.$.awsDropDown, this.$.awsDropDownIcon);
-  },
-
-  _toggleGcpFirewallDropDown() {
-    this._toggleDropDown(
-      this.$.gcpFirewallDropDown,
-      this.$.gcpFirewallDropDownIcon
-    );
-  },
-
-  _toggleGcpCreateServerDropDown() {
-    this._toggleDropDown(
-      this.$.gcpCreateServerDropDown,
-      this.$.gcpCreateServerDropDownIcon
-    );
-  },
-
-  _toggleGcpCreateProjectDropDown() {
-    this._toggleDropDown(
-      this.$.gcpCreateProjectDropDown,
-      this.$.gcpCreateProjectDropDownIcon
-    );
-  },
-
-  _toggleDropDown(dropDown: IronCollapseElement, icon: IronIconElement) {
-    dropDown.toggle();
-    icon.icon = dropDown.opened ? 'arrow-drop-up' : 'arrow-drop-down';
-  },
-
-  onServerConfigChanged() {
-    this.fire('ManualServerEdited', {
-      userInput: this.$.serverConfig.value,
-    });
-  },
-});
+  private onServerConfigChanged() {
+    this.fire('ManualServerEdited', {userInput: this.serverConfig.value});
+  }
+}

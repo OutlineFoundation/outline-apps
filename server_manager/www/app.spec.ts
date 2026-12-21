@@ -107,10 +107,9 @@ describe('App', () => {
     expect(view.selectedPage).toEqual('unreachableView');
 
     // Tap Retry the way the unreachable page does.
-    const retryButton = view.shadowRoot.querySelector('.try-again-btn');
-    retryButton.dispatchEvent(
-      new CustomEvent('tap', {bubbles: true, composed: true})
-    );
+    const retryButton =
+      view.shadowRoot.querySelector<HTMLElement>('.try-again-btn');
+    retryButton.click();
     await flushPromises();
     expect(manualServer.healthChecks).toEqual(2);
     expect(view.selectedPage).toEqual('connectingView');
