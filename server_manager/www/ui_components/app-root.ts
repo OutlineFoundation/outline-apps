@@ -131,6 +131,7 @@ export class AppRoot extends LitElement {
 
   private readonly narrowLayoutQuery = window.matchMedia(NARROW_LAYOUT_QUERY);
   private toastTimeout: number = null;
+  private toastShowTimeout: number = null;
 
   static styles = [
     COMMON_STYLES,
@@ -1102,7 +1103,7 @@ export class AppRoot extends LitElement {
     this.closeError();
     // Defer in order to trigger the toast animation, otherwise the
     // update happens in place.
-    setTimeout(() => {
+    this.toastShowTimeout = window.setTimeout(() => {
       this.toastMessage = message;
       this.toastOpened = true;
       // Show the toast as a popover, so that it is displayed above any dialog that is open.
@@ -1123,6 +1124,9 @@ export class AppRoot extends LitElement {
   }
 
   closeError() {
+    // A toast that is about to be shown is cancelled too. Otherwise its timer would later hide
+    // the toast that replaced it.
+    window.clearTimeout(this.toastShowTimeout);
     window.clearTimeout(this.toastTimeout);
     this.toastTimeout = null;
     this.toastOpened = false;
