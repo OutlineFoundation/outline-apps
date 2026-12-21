@@ -38,13 +38,10 @@
     "@capacitor/core": "9.0.0-beta.0",
     "@capacitor/ios": "9.0.0-beta.0",
     "@capacitor/splash-screen": "9.0.0-alpha.2",
-    "@polymer/polymer": "^3.5.1",
     "@sentry/browser": "10.75.0",
     "@sentry/core": "10.75.0",
-    "@webcomponents/webcomponentsjs": "^2.4.4",
     "capacitor-plugin-outline": "file:./plugins/capacitor-plugin-outline",
     "core-js": "^3.49.0",
-    "regenerator-runtime": "^0.14.1",
-    "web-animations-js": "^2.3.2"
+    "regenerator-runtime": "^0.14.1"
   }
 }

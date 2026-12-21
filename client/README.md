@@ -4,7 +4,7 @@
 
 The Outline Client is a cross-platform VPN or proxy client for Windows, macOS, iOS, Android, and Debian-based Linux. The Outline Client is designed for use with the [Outline Server](https://github.com/OutlineFoundation/outline-server) software, but it is fully compatible with any [Shadowsocks](https://shadowsocks.org/) server.
 
-The client's user interface is implemented in [Polymer](https://www.polymer-project.org/) 2.0. Platform support is provided by [Capacitor](https://capacitorjs.com/) (Android, iOS and macOS) and [Electron](https://electronjs.org/) (Windows and Linux), with additional native components in this repository.
+The client's user interface is implemented in [Lit](https://lit.dev/). Platform support is provided by [Capacitor](https://capacitorjs.com/) (Android, iOS and macOS) and [Electron](https://electronjs.org/) (Windows and Linux), with additional native components in this repository.
 
 
 ## Requirements for all builds
