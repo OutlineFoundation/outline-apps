@@ -313,7 +313,11 @@ export class ServerCard extends LitElement implements ServerListItemElement {
             </div>
           </div>
         </div>
-        <md-icon-button class="card-menu-button" @click=${this.openMenu}>
+        <md-icon-button
+          class="card-menu-button"
+          aria-label=${this.localize('server-options-button-label')}
+          @click=${this.openMenu}
+        >
           <md-icon>more_vert</md-icon>
         </md-icon-button>
         <footer class="card-footer">
@@ -426,7 +430,10 @@ export class ServerCard extends LitElement implements ServerListItemElement {
           >${connectionMessage}</span
         >
       </div>
-      <md-icon-button @click=${this.openInfo}>
+      <md-icon-button
+        aria-label=${this.localize('connection-info-button-label')}
+        @click=${this.openInfo}
+      >
         <md-icon>info</md-icon>
       </md-icon-button>
       ${connectionInfoDialog}

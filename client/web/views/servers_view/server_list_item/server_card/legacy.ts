@@ -241,6 +241,7 @@ const getSharedComponents = (element: ServerListItemElement & LitElement) => {
         <md-icon-button
           ${ref(menuButton)}
           class="card-menu-button"
+          aria-label=${localize('server-options-button-label')}
           @click=${handleMenuOpen}
         >
           <md-icon>more_vert</md-icon>
