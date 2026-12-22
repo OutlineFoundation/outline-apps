@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import '../ui_components/app-root.js';
+import '../ui_components/app-root';
 
 import {Localizer} from '@outline/infrastructure/i18n';
 import {makeConfig, SIP002_URI} from 'ShadowsocksConfig';
@@ -29,17 +29,10 @@ import {OutlinePlatform} from './platform';
 import {Settings} from './settings';
 import {EventQueue} from '../model/events';
 import {ServerRepository} from '../model/server.js';
+import type {AppRoot} from '../ui_components/app-root';
 
-// Used to determine whether to use Polymer functionality on app initialization failure.
-let webComponentsAreReady = false;
-document.addEventListener('WebComponentsReady', () => {
-  console.debug('received WebComponentsReady event');
-  webComponentsAreReady = true;
-});
-
-// Used to delay loading the app until (translation) resources have been loaded. This can happen a
-// little later than WebComponentsReady.
-const oncePolymerIsReady = new Promise<void>(resolve => {
+// Used to delay loading the app until the root element displays its (translation) resources.
+const onceAppRootIsReady = new Promise<void>(resolve => {
   document.addEventListener('app-localize-resources-loaded', () => {
     console.debug('received app-localize-resources-loaded event');
     resolve();
@@ -48,9 +41,8 @@ const oncePolymerIsReady = new Promise<void>(resolve => {
 
 // Helpers
 
-// Do not call until WebComponentsReady has fired!
-function getRootEl() {
-  return document.querySelector('app-root') as {} as polymer.Base;
+function getRootEl(): AppRoot | null {
+  return document.querySelector('app-root');
 }
 
 async function createServerRepo(
@@ -112,7 +104,7 @@ async function createServerRepo(
 }
 
 export function main(platform: OutlinePlatform) {
-  return Promise.all([onceEnvVars, oncePolymerIsReady]).then(
+  return Promise.all([onceEnvVars, onceAppRootIsReady]).then(
     async ([environmentVars]) => {
       console.debug('running main() function');
 
@@ -145,11 +137,10 @@ export function main(platform: OutlinePlatform) {
 
 function onUnexpectedError(error: Error) {
   const rootEl = getRootEl();
-  if (webComponentsAreReady && rootEl && rootEl.localize) {
-    const localize = rootEl.localize.bind(rootEl);
-    rootEl.showToast(localize('error-unexpected'), 120000);
+  if (rootEl?.localize) {
+    rootEl.showToast(rootEl.localize('error-unexpected'), 120000);
   } else {
-    // Something went terribly wrong (i.e. Polymer failed to initialize). Provide some messaging to
+    // Something went terribly wrong (i.e. the UI failed to initialize). Provide some messaging to
     // the user, even if we are not able to display it in a toast or localize it.
     alert(
       'An unexpected error occurred. Please contact support@getoutline.org for assistance.'
@@ -158,7 +149,7 @@ function onUnexpectedError(error: Error) {
   console.error(error);
 }
 
-// Returns Polymer's localization function. Must be called after WebComponentsReady has fired.
+// Returns the UI's localization function.
 export function getLocalizationFunction(): Localizer {
   const rootEl = getRootEl();
   if (!rootEl) {

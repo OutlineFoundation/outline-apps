@@ -170,16 +170,6 @@ html.dark {
   color-scheme: dark;
 }
 
-/* Style paper and iron inputs from Polymer */
-paper-input,
-iron-input {
-  --paper-input-container-color: var(--outline-input-text);
-  --paper-input-container-input-color: var(--outline-input-text);
-  --paper-input-container-focus-color: var(--outline-primary);
-  --iron-input-container-color: var(--outline-input-text);
-  --paper-input-container-shared-input-style_-_color: var(--outline-input-text);
-}
-
 /* Add general input styling to ensure proper contrast */
 input,
 textarea,
@@ -189,9 +179,7 @@ md-filled-text-field,
 md-outlined-text-field,
 md-textarea,
 md-filled-textarea,
-md-outlined-textarea,
-paper-input,
-iron-input {
+md-outlined-textarea {
   background-color: var(--outline-input-bg);
   color: var(--outline-input-text);
   border: 1px solid var(--outline-input-border);

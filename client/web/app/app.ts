@@ -26,6 +26,7 @@ import * as errors from '../model/errors';
 import * as events from '../model/events';
 import {Server, ServerRepository} from '../model/server';
 import {OutlineErrorReporter} from '../shared/error_reporter';
+import type {AppRoot} from '../ui_components/app-root';
 import {ServerConnectionState, ServerListItem} from '../views/servers_view';
 import {SERVER_CONNECTION_INDICATOR_DURATION_MS} from '../views/servers_view/server_connection_indicator';
 
@@ -95,7 +96,7 @@ export class App {
   constructor(
     private eventQueue: events.EventQueue,
     private serverRepo: ServerRepository,
-    private rootEl: polymer.Base,
+    private rootEl: AppRoot,
     private debugMode: boolean,
     urlInterceptor: UrlInterceptor | undefined,
     private clipboard: Clipboard,
@@ -131,8 +132,8 @@ export class App {
       this.syncConnectivityStateToServerCards.bind(this)
     );
 
-    // Register handlers for events fired by Polymer components.
-    this.rootEl.$.serversView.addEventListener(
+    // Register handlers for events fired by the UI components.
+    this.rootEl.serversView.addEventListener(
       'add-server',
       this.requestPromptAddServer.bind(this)
     );
@@ -241,7 +242,7 @@ export class App {
 
     this.eventQueue.startPublishing();
 
-    this.rootEl.$.addServerView.accessKeyValidator = async (
+    this.rootEl.addServerView.accessKeyValidator = async (
       accessKey: string
     ): Promise<boolean> => {
       try {
@@ -258,8 +259,8 @@ export class App {
     };
     if (!this.arePrivacyTermsAcked()) {
       this.displayPrivacyView();
-    } else if (this.rootEl.$.serversView.shouldShowZeroState) {
-      this.rootEl.$.addServerView.open = true;
+    } else if (this.serverRepo.getAll().length === 0) {
+      this.rootEl.addServerView.open = true;
     }
   }
 
@@ -363,8 +364,8 @@ export class App {
 
     // Defer by 500ms so that this toast is shown after any toasts that get shown when any
     // currently-in-flight domain events land (e.g. fake servers added).
-    if (this.rootEl && this.rootEl.async) {
-      this.rootEl?.async(() => {
+    if (this.rootEl) {
+      setTimeout(() => {
         this.rootEl.showToast(
           toastMessage ?? error.message,
           toastDuration,
@@ -397,35 +398,35 @@ export class App {
   }
 
   private displayPrivacyView() {
-    this.rootEl.$.serversView.hidden = true;
-    this.rootEl.$.privacyView.open = true;
-    this.rootEl.$.addServerView.open = false;
+    this.rootEl.serversView.hidden = true;
+    this.rootEl.privacyView.open = true;
+    this.rootEl.addServerView.open = false;
   }
 
   private ackPrivacyTerms() {
-    this.rootEl.$.serversView.hidden = false;
-    this.rootEl.$.privacyView.open = false;
-    this.rootEl.$.addServerView.open = true;
+    this.rootEl.serversView.hidden = false;
+    this.rootEl.privacyView.open = false;
+    this.rootEl.addServerView.open = true;
     this.settings.set(SettingsKey.PRIVACY_ACK, 'true');
   }
 
   private setAppLanguage(event: CustomEvent) {
     const languageCode = event.detail.languageCode;
     window.localStorage.setItem('overrideLanguage', languageCode);
-    this.rootEl.setLanguage(languageCode);
+    void this.rootEl.setLanguage(languageCode);
     this.changeToDefaultPage();
   }
 
   private showAddServerDialog() {
-    this.rootEl.$.addServerView.open = true;
+    this.rootEl.addServerView.open = true;
   }
 
   private showNavigation() {
-    this.rootEl.$.drawer.open = true;
+    this.rootEl.drawer.open = true;
   }
 
   private hideNavigation() {
-    this.rootEl.$.drawer.open = false;
+    this.rootEl.drawer.open = false;
   }
 
   private changePage(event: CustomEvent) {
@@ -456,7 +457,7 @@ export class App {
   private requestIgnoreServer(event: CustomEvent) {
     const accessKey = event.detail.accessKey;
     this.ignoredAccessKeys[accessKey] = true;
-    this.rootEl.$.addServerView.open = false;
+    this.rootEl.addServerView.open = false;
   }
 
   private requestAddServer(event: CustomEvent) {
@@ -467,7 +468,7 @@ export class App {
         this.showLocalizedError(err);
       })
       .finally(() => {
-        this.rootEl.$.addServerView.open = false;
+        this.rootEl.addServerView.open = false;
       });
   }
 
@@ -483,7 +484,7 @@ export class App {
   }
 
   private async confirmAddServer(accessKey: string, fromClipboard = false) {
-    const addServerView = this.rootEl.$.addServerView;
+    const addServerView = this.rootEl.addServerView;
     accessKey = unwrapInvite(accessKey);
     if (fromClipboard && !addServerView.open) {
       if (accessKey in this.ignoredAccessKeys) {
@@ -621,13 +622,13 @@ export class App {
       );
     }
     if (!dismissed) {
-      this.rootEl.$.autoConnectDialog.open = true;
+      this.rootEl.autoConnectDialog.open = true;
     }
   }
 
   private autoConnectDialogDismissed() {
     this.settings.set(SettingsKey.AUTO_CONNECT_DIALOG_DISMISSED, 'true');
-    this.rootEl.$.autoConnectDialog.open = false;
+    this.rootEl.autoConnectDialog.open = false;
   }
 
   private async disconnectServer(event: CustomEvent) {
@@ -663,7 +664,7 @@ export class App {
 
       // TODO(daniellacosse): Server connection indicator should broadcast an
       // animationend event, which the app can respond to.
-      this.rootEl.async(
+      setTimeout(
         () =>
           this.updateServerListItem(serverId, {
             address: server.address,
