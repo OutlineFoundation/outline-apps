@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import '@material/mwc-button';
+import '@material/web/button/outlined-button.js';
 import './outline-step-view';
 
 import {html, LitElement} from 'lit';
@@ -42,8 +42,8 @@ export class GcpConnectAccountApp extends LitElement {
           <img src="images/gcp-logo.svg" />
           <p>${this.localize('oauth-connect-tag')}</p>
         </div>
-        <mwc-button outlined fullwidth @click=${this.onCancelTapped}
-          >${this.localize('cancel')}</mwc-button
+        <md-outlined-button class="fullwidth" @click=${this.onCancelTapped}
+          >${this.localize('cancel')}</md-outlined-button
         >
       </div>
     </outline-step-view>`;

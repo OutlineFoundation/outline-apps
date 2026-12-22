@@ -17,7 +17,7 @@
 import {LitElement, html, css, nothing} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 
-import '@material/mwc-icon';
+import '@material/web/icon/icon.js';
 
 @customElement('update-notification-bar')
 export class UpdateNotificationBar extends LitElement {
@@ -63,12 +63,12 @@ export class UpdateNotificationBar extends LitElement {
       gap: var(--update-notification-bar-content-gap);
     }
 
-    mwc-icon {
+    md-icon {
       flex-shrink: 0;
     }
 
-    .content > mwc-icon {
-      --mdc-icon-size: var(--update-notification-bar-content-icon-size);
+    .content > md-icon {
+      --md-icon-size: var(--update-notification-bar-content-icon-size);
     }
 
     .message {
@@ -91,8 +91,8 @@ export class UpdateNotificationBar extends LitElement {
       text-decoration: underline;
     }
 
-    a > mwc-icon {
-      --mdc-icon-size: var(--update-notification-bar-link-icon-size);
+    a > md-icon {
+      --md-icon-size: var(--update-notification-bar-link-icon-size);
     }
 
     /* TODO(#2384): replace with a container query once we upgrade electron */
@@ -110,7 +110,7 @@ export class UpdateNotificationBar extends LitElement {
     return html`
       <aside>
         <div class="content">
-          <mwc-icon>${this.icon}</mwc-icon>
+          <md-icon>${this.icon}</md-icon>
           <span class="message"
             >${this.localize(
               'server-view-update-notification-bar-message'
@@ -124,7 +124,7 @@ export class UpdateNotificationBar extends LitElement {
                   'server-view-update-notification-bar-link'
                 )}</span
               >
-              <mwc-icon>open_in_new</mwc-icon></a
+              <md-icon>open_in_new</md-icon></a
             >`
           : nothing}
       </aside>

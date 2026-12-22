@@ -16,6 +16,15 @@
 
 /* Copy of style.css with changes for new Cloud Installation Page */
 
+/* Defaults for the Material components, which every component inherits. */
+:root {
+  --md-icon-font: "Material Icons";
+  --md-ref-typeface-brand: "Roboto", sans-serif;
+  --md-ref-typeface-plain: "Roboto", sans-serif;
+  --md-sys-color-primary: #00bfa5;
+  --md-sys-color-on-primary: #fff;
+}
+
 html,
 body {
   height: 100%;

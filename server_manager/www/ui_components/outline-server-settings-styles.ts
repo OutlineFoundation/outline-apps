@@ -18,22 +18,23 @@ import {css} from 'lit';
 
 /** Styles for the text fields in the server settings, which have a dark background. */
 export const SERVER_SETTINGS_INPUT_STYLES = css`
-  mwc-textfield {
-    --mdc-text-field-fill-color: transparent;
-    --mdc-text-field-ink-color: #fff;
-    --mdc-text-field-label-ink-color: var(--medium-gray);
-    --mdc-text-field-idle-line-color: var(--medium-gray);
-    --mdc-text-field-hover-line-color: #fff;
-    --mdc-theme-error: #f28b82;
+  md-filled-text-field {
+    --md-filled-text-field-container-color: transparent;
+    --md-sys-color-on-surface: #fff;
+    --md-sys-color-on-surface-variant: var(--medium-gray);
+    --md-filled-text-field-hover-active-indicator-color: #fff;
+    --md-sys-color-error: #f28b82;
     /* Matches the max width of outline-validated-input  */
     max-width: 545px;
     /* Create space for error messages */
     margin-bottom: 14px;
   }
 
-  mwc-textfield.readonly {
-    --mdc-text-field-idle-line-color: transparent;
-    --mdc-text-field-hover-line-color: transparent;
-    --mdc-theme-primary: transparent;
+  /* A read-only field has no underline. */
+  md-filled-text-field.readonly {
+    --md-filled-text-field-active-indicator-color: transparent;
+    --md-filled-text-field-hover-active-indicator-color: transparent;
+    --md-filled-text-field-focus-active-indicator-color: transparent;
+    --md-filled-text-field-focus-label-text-color: var(--medium-gray);
   }
 `;

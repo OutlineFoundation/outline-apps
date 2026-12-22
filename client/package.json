@@ -6,15 +6,6 @@
     "version": "The 'version' in this file is just a placeholder for 'npx generate-license-file', please do not change it."
   },
   "dependencies": {
-    "@material/mwc-button": "^0.27.0",
-    "@material/mwc-circular-progress": "^0.27.0",
-    "@material/mwc-formfield": "^0.27.0",
-    "@material/mwc-icon-button": "^0.27.0",
-    "@material/mwc-menu": "^0.27.0",
-    "@material/mwc-radio": "^0.27.0",
-    "@material/mwc-select": "^0.27.0",
-    "@material/mwc-textarea": "^0.27.0",
-    "@material/mwc-textfield": "^0.27.0",
     "@material/web": "^2.0.0",
     "@outline/infrastructure": "file:../infrastructure",
     "@sentry/browser": "10.75.0",
@@ -33,7 +24,7 @@
   "devDependencies": {
     "@commitlint/config-conventional": "^16.2.4",
     "@jsdevtools/coverage-istanbul-loader": "^3.0.5",
-    "@open-wc/testing": "^3.2.0",
+    "@open-wc/testing": "^4.0.0",
     "@open-wc/testing-karma": "^4.0.9",
     "@rollup/plugin-image": "^2.1.1",
     "@types/jasmine": "^4.3.6",

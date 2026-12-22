@@ -54,8 +54,8 @@ export class OutlineHelpBubble extends LitElement {
         :host([hidden]) {
           display: none;
         }
-        ::slotted(mwc-button) {
-          --mdc-theme-primary: var(--primary-green);
+        ::slotted(md-text-button) {
+          --md-sys-color-primary: var(--primary-green);
         }
         .helpContent {
           background-color: #fff;

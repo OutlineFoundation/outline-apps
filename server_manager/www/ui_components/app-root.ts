@@ -14,10 +14,12 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
-import '@material/mwc-icon';
-import '@material/mwc-icon-button';
-import '@material/mwc-menu';
+import '@material/web/button/text-button.js';
+import '@material/web/icon/icon.js';
+import '@material/web/iconbutton/icon-button.js';
+import '@material/web/menu/menu.js';
+
+import type {MdMenu} from '@material/web/menu/menu.js';
 import './outline-about-dialog';
 import './outline-do-oauth-step';
 import './outline-gcp-oauth-step';
@@ -36,8 +38,6 @@ import './outline-share-dialog';
 import './outline-tos-view';
 
 import './if_messages';
-
-import type {Menu} from '@material/mwc-menu';
 
 import {css, html, LitElement, nothing, PropertyValues} from 'lit';
 import {customElement, property, state} from 'lit/decorators.js';
@@ -161,8 +161,9 @@ export class AppRoot extends LitElement {
       .wide .content {
         margin-inline-start: var(--drawer-width);
       }
-      mwc-icon-button {
-        --mdc-icon-button-size: 40px;
+      md-icon-button {
+        --md-icon-button-state-layer-height: 40px;
+        --md-icon-button-state-layer-width: 40px;
       }
 
       /* Toast */
@@ -201,11 +202,12 @@ export class AppRoot extends LitElement {
         transform: none;
         visibility: visible;
       }
-      #toast mwc-icon-button {
+      #toast md-icon-button {
         /* prevents the icon from resizing when there is a long message in the toast */
         flex-shrink: 0;
-        --mdc-icon-button-size: 20px;
-        --mdc-icon-size: 20px;
+        --md-icon-button-state-layer-height: 20px;
+        --md-icon-button-state-layer-width: 20px;
+        --md-icon-button-icon-size: 20px;
       }
 
       /* Drawer */
@@ -423,7 +425,7 @@ export class AppRoot extends LitElement {
         gap: 22px;
       }
       .link-icon {
-        --mdc-icon-size: 16px;
+        --md-icon-size: 16px;
         vertical-align: middle;
       }
       outline-language-picker {
@@ -564,10 +566,9 @@ export class AppRoot extends LitElement {
         <div id="scrim" @click=${this.maybeCloseDrawer}></div>
         <div id="appDrawer">
           <div class="toolbar">
-            <mwc-icon-button
-              icon="menu"
-              @click=${this.toggleAppDrawer}
-            ></mwc-icon-button>
+            <md-icon-button @click=${this.toggleAppDrawer}
+              ><md-icon>menu</md-icon></md-icon-button
+            >
             <div><img src="images/outline-manager-logo.svg" /></div>
           </div>
 
@@ -577,7 +578,7 @@ export class AppRoot extends LitElement {
           <!-- Add server -->
           <div class="add-server-section" @click=${this.showIntro}>
             <div class="icon-item">
-              <mwc-icon>add</mwc-icon>${this.localize('servers-add')}
+              <md-icon>add</md-icon>${this.localize('servers-add')}
             </div>
           </div>
 
@@ -585,9 +586,9 @@ export class AppRoot extends LitElement {
           <div class="links">
             <span @click=${this.maybeCloseDrawer}>
               <a class="manager-resources-link" href=${this.donateUrl}>
-                <mwc-icon class="link-icon">favorite</mwc-icon>
+                <md-icon class="link-icon">favorite</md-icon>
                 <span>${this.localize('nav-donate')}</span>
-                <mwc-icon class="link-icon">open_in_new</mwc-icon>
+                <md-icon class="link-icon">open_in_new</md-icon>
               </a>
             </span>
             <if-messages
@@ -599,13 +600,13 @@ export class AppRoot extends LitElement {
                 href="https://support.getoutline.org/manager/server-setup/setup-server"
               >
                 <span>${this.localize('manager-resources')}</span>
-                <mwc-icon class="link-icon">open_in_new</mwc-icon>
+                <md-icon class="link-icon">open_in_new</md-icon>
               </a>
             </if-messages>
             <span @click=${this.maybeCloseDrawer}>
               <a href="https://getoutline.org/policies/data-collection">
                 <span>${this.localize('nav-data-collection')}</span>
-                <mwc-icon class="link-icon">open_in_new</mwc-icon>
+                <md-icon class="link-icon">open_in_new</md-icon>
               </a>
             </span>
             <span @click=${this.submitFeedbackTapped}
@@ -614,7 +615,7 @@ export class AppRoot extends LitElement {
             <span @click=${this.maybeCloseDrawer}>
               <a href="https://support.getoutline.org">
                 <span>${this.localize('nav-help')}</span>
-                <mwc-icon class="link-icon">open_in_new</mwc-icon>
+                <md-icon class="link-icon">open_in_new</md-icon>
               </a>
             </span>
             <span @click=${this.aboutTapped}
@@ -622,7 +623,7 @@ export class AppRoot extends LitElement {
             >
             <div id="links-footer">
               <div id="language-row">
-                <mwc-icon>language</mwc-icon>
+                <md-icon>language</md-icon>
                 <outline-language-picker
                   .selectedLanguage=${this.language}
                   .languages=${this.supportedLanguages}
@@ -631,11 +632,11 @@ export class AppRoot extends LitElement {
               <div class="legal-links" @click=${this.maybeCloseDrawer}>
                 <a href="https://getoutline.org/policies/privacy">
                   <span>${this.localize('nav-privacy')}</span>
-                  <mwc-icon class="link-icon">open_in_new</mwc-icon>
+                  <md-icon class="link-icon">open_in_new</md-icon>
                 </a>
                 <a href="https://getoutline.org/policies/terms-of-service">
                   <span>${this.localize('nav-terms')}</span>
-                  <mwc-icon class="link-icon">open_in_new</mwc-icon>
+                  <md-icon class="link-icon">open_in_new</md-icon>
                 </a>
                 <span @click=${this.showLicensesTapped}
                   >${this.localize('nav-licenses')}</span
@@ -649,24 +650,23 @@ export class AppRoot extends LitElement {
         <div id="sideBar" ?hidden=${!this.shouldShowSideBar}>
           <div class="side-bar-container">
             <div class="side-bar-section menu">
-              <mwc-icon-button
-                icon="menu"
-                @click=${this.toggleAppDrawer}
-              ></mwc-icon-button>
+              <md-icon-button @click=${this.toggleAppDrawer}
+                ><md-icon>menu</md-icon></md-icon-button
+              >
             </div>
             <div class="servers">${this.renderMinimizedServers()}</div>
             <div
               class="side-bar-section add-server-section"
               @click=${this.showIntro}
             >
-              <div class="icon-item"><mwc-icon>add</mwc-icon></div>
+              <div class="icon-item"><md-icon>add</md-icon></div>
             </div>
             <a
               class="side-bar-section"
               href=${this.donateUrl}
               title=${this.localize('nav-donate')}
             >
-              <div class="icon-item"><mwc-icon>favorite</mwc-icon></div>
+              <div class="icon-item"><md-icon>favorite</md-icon></div>
             </a>
           </div>
         </div>
@@ -729,10 +729,9 @@ export class AppRoot extends LitElement {
           popover="manual"
         >
           <span>${this.toastMessage}</span>
-          <mwc-icon-button
-            icon="close"
-            @click=${this.closeError}
-          ></mwc-icon-button>
+          <md-icon-button @click=${this.closeError}
+            ><md-icon>close</md-icon></md-icon-button
+          >
         </div>
 
         <outline-survey-dialog
@@ -769,8 +768,8 @@ export class AppRoot extends LitElement {
             <code id="licensesText">${this.localize('error-licenses')}</code>
           </div>
           <div class="buttons">
-            <mwc-button @click=${this.closeLicenses}
-              >${this.localize('close')}</mwc-button
+            <md-text-button @click=${this.closeLicenses}
+              >${this.localize('close')}</md-text-button
             >
           </div>
         </dialog>
@@ -837,11 +836,10 @@ export class AppRoot extends LitElement {
   ) {
     return html`
       <div class="overflow-menu-anchor">
-        <mwc-icon-button
-          icon="more_vert"
-          @click=${() => this.openMenu(menuId)}
-        ></mwc-icon-button>
-        <mwc-menu id=${menuId} corner="BOTTOM_START" fixed>
+        <md-icon-button @click=${() => this.openMenu(menuId)}
+          ><md-icon>more_vert</md-icon></md-icon-button
+        >
+        <md-menu id=${menuId} positioning="popover">
           <div class="do-overflow-menu">
             <h4>${title}</h4>
             <div class="account-info">
@@ -857,7 +855,7 @@ export class AppRoot extends LitElement {
               ${this.localize('disconnect')}
             </div>
           </div>
-        </mwc-menu>
+        </md-menu>
       </div>
     `;
   }
@@ -1200,13 +1198,13 @@ export class AppRoot extends LitElement {
   }
 
   private openMenu(menuId: string) {
-    const menu = this.element<Menu>(menuId);
-    menu.anchor = menu.parentElement;
+    const menu = this.element<MdMenu>(menuId);
+    menu.anchorElement = menu.parentElement;
     menu.show();
   }
 
   private closeMenu(menuId: string) {
-    this.element<Menu>(menuId).close();
+    this.element<MdMenu>(menuId).close();
   }
 
   private digitalOceanSignOutTapped() {

@@ -14,7 +14,7 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
+import '@material/web/button/text-button.js';
 
 import {css, html, LitElement} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
@@ -62,8 +62,8 @@ export class OutlineTosView extends LitElement {
         a {
           color: var(--primary-green);
         }
-        mwc-button {
-          --mdc-theme-primary: #fff;
+        md-text-button {
+          --md-sys-color-primary: #fff;
           margin-inline-start: 12px;
         }
       `,
@@ -87,8 +87,8 @@ export class OutlineTosView extends LitElement {
             )
           )}</span
         >
-        <mwc-button @click=${this.acceptTermsOfService}
-          >${this.localize('okay')}</mwc-button
+        <md-text-button @click=${this.acceptTermsOfService}
+          >${this.localize('okay')}</md-text-button
         >
       </div>
     `;

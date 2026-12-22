@@ -14,7 +14,7 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
+import '@material/web/button/text-button.js';
 
 import {css, html, LitElement} from 'lit';
 import {customElement, property, query} from 'lit/decorators.js';
@@ -94,8 +94,8 @@ export class OutlineAboutDialog extends LitElement {
           <a href=${this.donateUrl}>${this.localize('nav-donate')}</a>
         </p>
         <div class="buttons">
-          <mwc-button autofocus @click=${() => this.dialog.close()}
-            >${this.localize('close')}</mwc-button
+          <md-text-button @click=${() => this.dialog.close()}
+            >${this.localize('close')}</md-text-button
           >
         </div>
       </dialog>

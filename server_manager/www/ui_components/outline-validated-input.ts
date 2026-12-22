@@ -14,10 +14,11 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
-import '@material/mwc-textfield';
+import '@material/web/button/filled-button.js';
+import '@material/web/button/text-button.js';
+import '@material/web/textfield/filled-text-field.js';
 
-import type {TextField} from '@material/mwc-textfield';
+import type {MdFilledTextField} from '@material/web/textfield/filled-text-field.js';
 
 import {css, html, LitElement} from 'lit';
 import {customElement, property, query, state} from 'lit/decorators.js';
@@ -60,7 +61,7 @@ export class OutlineValidatedInput extends LitElement {
   @state() private isSaving = false;
   @state() private isInvalid = false;
 
-  @query('#input') private input: TextField;
+  @query('#input') private input: MdFilledTextField;
 
   static get styles() {
     return [
@@ -74,23 +75,38 @@ export class OutlineValidatedInput extends LitElement {
           max-width: 545px;
         }
 
-        mwc-textfield {
+        md-filled-text-field {
           width: 60%;
         }
 
-        mwc-button {
-          --mdc-button-disabled-ink-color: rgba(255, 255, 255, 0.3);
+        md-text-button,
+        md-filled-button {
+          --md-text-button-disabled-label-text-color: rgba(255, 255, 255, 0.3);
+          --md-text-button-disabled-label-text-opacity: 1;
+          --md-filled-button-disabled-label-text-color: rgba(
+            255,
+            255,
+            255,
+            0.3
+          );
+          --md-filled-button-disabled-label-text-opacity: 1;
           min-width: 83px;
         }
 
         #saveButton {
-          --mdc-theme-primary: var(--primary-green);
-          --mdc-theme-on-primary: #fff;
-          --mdc-button-disabled-fill-color: rgba(255, 255, 255, 0.12);
+          --md-sys-color-primary: var(--primary-green);
+          --md-sys-color-on-primary: #fff;
+          --md-filled-button-disabled-container-color: rgba(
+            255,
+            255,
+            255,
+            0.12
+          );
+          --md-filled-button-disabled-container-opacity: 1;
         }
 
         #cancelButton {
-          --mdc-theme-primary: #fff;
+          --md-sys-color-primary: #fff;
         }
       `,
     ];
@@ -100,7 +116,7 @@ export class OutlineValidatedInput extends LitElement {
     return html`
       <div id="container" ?hidden=${!this.visible}>
         <!-- We use focus instead of click to handle the case where text is selected but the click event isn't fired. -->
-        <mwc-textfield
+        <md-filled-text-field
           id="input"
           class=${this.editable ? '' : 'readonly'}
           ?readOnly=${!this.editable || this.isSaving}
@@ -113,24 +129,23 @@ export class OutlineValidatedInput extends LitElement {
           @focus=${this.enterEditingState}
           @keyup=${this.onKeyUp}
         >
-        </mwc-textfield>
-        <mwc-button
+        </md-filled-text-field>
+        <md-text-button
           id="cancelButton"
           ?hidden=${!this.showButtons}
           ?disabled=${this.isSaving}
           @click=${this.cancel}
         >
           ${this.localize('cancel')}
-        </mwc-button>
-        <mwc-button
+        </md-text-button>
+        <md-filled-button
           id="saveButton"
-          unelevated
           ?hidden=${!this.showButtons}
           ?disabled=${this.isSaving || this.isInvalid}
           @click=${this.save}
         >
           ${this.localize('save')}
-        </mwc-button>
+        </md-filled-button>
       </div>
     `;
   }
@@ -138,9 +153,8 @@ export class OutlineValidatedInput extends LitElement {
   /** Displays `message` as the error of the input, or clears the error if it is empty. */
   private setError(message: string) {
     this.isInvalid = Boolean(message);
-    this.input.validationMessage = message;
-    this.input.setCustomValidity(message);
-    this.input.reportValidity();
+    this.input.error = this.isInvalid;
+    this.input.errorText = message;
   }
 
   private onKeyUp(e: KeyboardEvent) {

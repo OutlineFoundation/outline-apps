@@ -20,7 +20,6 @@ import {ifDefined} from 'lit/directives/if-defined.js';
 import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 
 import '../icon_tooltip';
-import '@material/mwc-icon';
 
 import './server_metrics_row_subcard';
 import type {ServerMetricsRowSubcard} from './server_metrics_row_subcard';

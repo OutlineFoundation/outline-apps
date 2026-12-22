@@ -14,7 +14,7 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
+import '@material/web/button/outlined-button.js';
 import './outline-step-view';
 
 import {css, html, LitElement} from 'lit';
@@ -64,11 +64,13 @@ export const OAUTH_STEP_STYLES = css`
     width: 100%;
     text-align: center;
   }
-  .card mwc-button {
-    --mdc-theme-primary: var(--light-gray);
-    --mdc-button-outline-color: rgba(255, 255, 255, 0.12);
-    --mdc-button-disabled-ink-color: var(--medium-gray);
-    --mdc-button-disabled-outline-color: rgba(255, 255, 255, 0.12);
+  .card md-outlined-button {
+    --md-sys-color-primary: var(--light-gray);
+    --md-outlined-button-outline-color: rgba(255, 255, 255, 0.12);
+    --md-outlined-button-disabled-label-text-color: var(--medium-gray);
+    --md-outlined-button-disabled-label-text-opacity: 1;
+    --md-outlined-button-disabled-outline-color: rgba(255, 255, 255, 0.12);
+    --md-outlined-button-disabled-outline-opacity: 1;
   }
   /* Mirror images */
   :host(:dir(rtl)) .mirror {
@@ -108,8 +110,8 @@ export class OutlineDoOauthStep extends LitElement {
             <img src="images/digital_ocean_logo.svg" />
             <p>${this.localize('oauth-connect-tag')}</p>
           </div>
-          <mwc-button outlined fullwidth @click=${this.cancelTapped}
-            >${this.localize('cancel')}</mwc-button
+          <md-outlined-button class="fullwidth" @click=${this.cancelTapped}
+            >${this.localize('cancel')}</md-outlined-button
           >
         </div>
       </outline-step-view>
@@ -127,8 +129,8 @@ export class OutlineDoOauthStep extends LitElement {
             <img class="mirror" src="images/do_oauth_email.svg" />
             <p>${this.localize('oauth-verify-tag')}</p>
           </div>
-          <mwc-button outlined fullwidth @click=${this.cancelTapped}
-            >${this.localize('oauth-sign-out')}</mwc-button
+          <md-outlined-button class="fullwidth" @click=${this.cancelTapped}
+            >${this.localize('oauth-sign-out')}</md-outlined-button
           >
         </div>
       </outline-step-view>
@@ -146,8 +148,8 @@ export class OutlineDoOauthStep extends LitElement {
             <img class="mirror" src="images/do_oauth_billing.svg" />
             <p>${this.localize('oauth-billing-tag')}</p>
           </div>
-          <mwc-button outlined fullwidth @click=${this.cancelTapped}
-            >${this.localize('oauth-sign-out')}</mwc-button
+          <md-outlined-button class="fullwidth" @click=${this.cancelTapped}
+            >${this.localize('oauth-sign-out')}</md-outlined-button
           >
         </div>
       </outline-step-view>
@@ -167,8 +169,8 @@ export class OutlineDoOauthStep extends LitElement {
             <img class="mirror" src="images/do_oauth_done.svg" />
             <p>${this.localize('oauth-account-active-tag')}</p>
           </div>
-          <mwc-button outlined fullwidth disabled
-            >${this.localize('oauth-sign-out')}</mwc-button
+          <md-outlined-button class="fullwidth" disabled
+            >${this.localize('oauth-sign-out')}</md-outlined-button
           >
         </div>
       </outline-step-view>

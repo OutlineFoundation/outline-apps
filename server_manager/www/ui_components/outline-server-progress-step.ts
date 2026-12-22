@@ -13,8 +13,9 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@material/mwc-button';
-import '@material/mwc-linear-progress';
+import '@material/web/button/outlined-button.js';
+import '@material/web/progress/linear-progress.js';
+
 import './outline-progress-spinner';
 import './outline-step-view';
 import {css, html, LitElement} from 'lit';
@@ -60,9 +61,9 @@ export class OutlineServerProgressStep extends LitElement {
         outline-progress-spinner {
           margin-top: 72px;
         }
-        mwc-button {
-          --mdc-theme-primary: var(--light-gray);
-          --mdc-button-outline-color: var(--light-gray);
+        md-outlined-button {
+          --md-sys-color-primary: var(--light-gray);
+          --md-outlined-button-outline-color: var(--light-gray);
         }
       `,
     ];
@@ -75,24 +76,23 @@ export class OutlineServerProgressStep extends LitElement {
         >${this.localize('setup-do-description')}</span
       >
       <span slot="step-action">
-        <mwc-button
+        <md-outlined-button
+          class="fullwidth"
           id="cancelButton"
-          outlined
-          fullwidth
           @click="${this.handleCancelTapped}"
         >
           ${this.localize('cancel')}
-        </mwc-button>
+        </md-outlined-button>
       </span>
       <div class="card">
         <outline-progress-spinner></outline-progress-spinner>
         <div class="servername">
           <p>${this.serverName}</p>
         </div>
-        <mwc-linear-progress
+        <md-linear-progress
           id="bar"
-          .progress="${this.progress}"
-        ></mwc-linear-progress>
+          .value="${this.progress}"
+        ></md-linear-progress>
       </div>
     </outline-step-view>`;
   }

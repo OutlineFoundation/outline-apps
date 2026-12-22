@@ -14,8 +14,8 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
-import '@material/mwc-icon';
+import '@material/web/button/text-button.js';
+import '@material/web/icon/icon.js';
 import './outline-step-view';
 import './style.css';
 
@@ -32,7 +32,7 @@ const OPEN_LINK_IP_PRICE =
   '<a href="https://cloud.google.com/vpc/network-pricing#ipaddress">';
 const OPEN_LINK_FREE_TRIAL =
   '<a href="https://cloud.google.com/free/docs/gcp-free-tier/#free-trial">';
-const CLOSE_LINK = '<mwc-icon>open_in_new</mwc-icon></a>';
+const CLOSE_LINK = '<md-icon>open_in_new</md-icon></a>';
 
 /**
  * Lets the user choose where to set up a server. Fires one of these events depending on the choice:
@@ -142,8 +142,8 @@ export class OutlineIntroStep extends LitElement {
         .card .description ul li {
           margin-bottom: 8px;
         }
-        .card .description mwc-icon {
-          --mdc-icon-size: 16px;
+        .card .description md-icon {
+          --md-icon-size: 16px;
           margin-inline-start: 4px;
           vertical-align: middle;
         }
@@ -151,9 +151,9 @@ export class OutlineIntroStep extends LitElement {
           padding-top: 12px;
           border-top: 1px solid var(--border-color);
         }
-        .card-footer mwc-button {
-          --mdc-theme-primary: var(--light-gray);
-          --mdc-typography-button-letter-spacing: 0.75px;
+        .card-footer md-text-button {
+          --md-sys-color-primary: var(--light-gray);
+          letter-spacing: 0.75px;
         }
 
         /* DigitalOcean */
@@ -272,10 +272,10 @@ export class OutlineIntroStep extends LitElement {
           </div>
         </div>
         <div class="card-footer">
-          <mwc-button fullwidth
+          <md-text-button class="fullwidth"
             >${this.localize(
               isConnected ? 'setup-create' : 'setup-action'
-            )}</mwc-button
+            )}</md-text-button
           >
         </div>
       </div>
@@ -330,10 +330,10 @@ export class OutlineIntroStep extends LitElement {
           </div>
         </div>
         <div class="card-footer" @click=${this.setUpGcpTapped}>
-          <mwc-button fullwidth
+          <md-text-button class="fullwidth"
             >${this.localize(
               isConnected ? 'setup-create' : 'setup-action'
-            )}</mwc-button
+            )}</md-text-button
           >
         </div>
       </div>
@@ -359,7 +359,9 @@ export class OutlineIntroStep extends LitElement {
           </div>
         </div>
         <div class="card-footer">
-          <mwc-button fullwidth>${this.localize('setup-action')}</mwc-button>
+          <md-text-button class="fullwidth"
+            >${this.localize('setup-action')}</md-text-button
+          >
         </div>
       </div>
     `;
@@ -383,7 +385,9 @@ export class OutlineIntroStep extends LitElement {
           </div>
         </div>
         <div class="card-footer">
-          <mwc-button fullwidth>${this.localize('setup-action')}</mwc-button>
+          <md-text-button class="fullwidth"
+            >${this.localize('setup-action')}</md-text-button
+          >
         </div>
       </div>
     `;
@@ -410,7 +414,9 @@ export class OutlineIntroStep extends LitElement {
           </div>
         </div>
         <div class="card-footer">
-          <mwc-button fullwidth>${this.localize('setup-action')}</mwc-button>
+          <md-text-button class="fullwidth"
+            >${this.localize('setup-action')}</md-text-button
+          >
         </div>
       </div>
     `;

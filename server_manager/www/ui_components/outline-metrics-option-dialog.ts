@@ -14,7 +14,7 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
+import '@material/web/button/text-button.js';
 
 import {css, html, LitElement} from 'lit';
 import {customElement, property, query} from 'lit/decorators.js';
@@ -65,13 +65,11 @@ export class OutlineMetricsOptionDialog extends LitElement {
           )}
         </p>
         <div class="buttons">
-          <mwc-button @click=${() => this.answer('DisableMetricsRequested')}
-            >${this.localize('metrics-skip')}</mwc-button
+          <md-text-button @click=${() => this.answer('DisableMetricsRequested')}
+            >${this.localize('metrics-skip')}</md-text-button
           >
-          <mwc-button
-            autofocus
-            @click=${() => this.answer('EnableMetricsRequested')}
-            >${this.localize('metrics-share')}</mwc-button
+          <md-text-button @click=${() => this.answer('EnableMetricsRequested')}
+            >${this.localize('metrics-share')}</md-text-button
           >
         </div>
       </dialog>

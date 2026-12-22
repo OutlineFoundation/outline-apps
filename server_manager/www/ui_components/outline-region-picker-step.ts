@@ -13,10 +13,11 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@material/mwc-button';
-import '@material/mwc-checkbox';
-import '@material/mwc-icon';
-import '@material/mwc-linear-progress';
+import '@material/web/button/filled-button.js';
+import '@material/web/checkbox/checkbox.js';
+import '@material/web/icon/icon.js';
+import '@material/web/progress/linear-progress.js';
+
 import './outline-step-view';
 import './if_messages';
 
@@ -99,11 +100,18 @@ export class OutlineRegionPicker extends LitElement {
           line-height: 19px;
           text-transform: uppercase;
         }
-        mwc-button {
-          --mdc-theme-primary: var(--primary-green);
-          --mdc-theme-on-primary: #fff;
-          --mdc-button-disabled-fill-color: rgba(255, 255, 255, 0.12);
-          --mdc-button-disabled-ink-color: var(--medium-gray);
+        md-filled-button {
+          --md-sys-color-primary: var(--primary-green);
+          --md-sys-color-on-primary: #fff;
+          --md-filled-button-disabled-container-color: rgba(
+            255,
+            255,
+            255,
+            0.12
+          );
+          --md-filled-button-disabled-container-opacity: 1;
+          --md-filled-button-disabled-label-text-color: var(--medium-gray);
+          --md-filled-button-disabled-label-text-opacity: 1;
         }
         .flag {
           width: 100%;
@@ -168,8 +176,8 @@ export class OutlineRegionPicker extends LitElement {
           padding-top: 12px;
           width: 100%;
         }
-        .callout mwc-icon {
-          --mdc-icon-size: 48px;
+        .callout md-icon {
+          --md-icon-size: 48px;
           color: white;
           margin-top: 12px;
         }
@@ -179,12 +187,16 @@ export class OutlineRegionPicker extends LitElement {
           gap: 12px;
         }
         .callout-content label {
-          --mdc-checkbox-unchecked-color: var(--light-gray);
+          --md-sys-color-on-surface: var(--light-gray);
+          --md-sys-color-on-surface-variant: var(--light-gray);
           color: var(--light-gray);
           font-weight: bold;
           display: flex;
           align-items: center;
-          margin-inline-start: -11px;
+          gap: 11px;
+        }
+        .callout-content md-checkbox {
+          margin: 11px 0;
         }
         .callout-content p {
           color: var(--light-gray);
@@ -247,13 +259,13 @@ export class OutlineRegionPicker extends LitElement {
               .localize=${this.localize}
             >
               <div class="callout">
-                <mwc-icon>insert_chart</mwc-icon>
+                <md-icon>insert_chart</md-icon>
                 <div class="callout-content">
                   <label>
-                    <mwc-checkbox
+                    <md-checkbox
                       .checked="${this.metricsEnabled}"
                       @change="${this._metricsToggle}"
-                    ></mwc-checkbox>
+                    ></md-checkbox>
                     ${this.localize('metrics-setup-title')}
                   </label>
                   <p>${this.localize('metrics-setup-description')}</p>
@@ -265,9 +277,8 @@ export class OutlineRegionPicker extends LitElement {
             </if-messages>
           </div>
           <div class="card-content-row">
-            <mwc-button
+            <md-filled-button
               id="createServerButton"
-              unelevated
               @click="${this._handleCreateServerTap}"
               ?disabled="${!this._isCreateButtonEnabled(
                 this.isServerBeingCreated,
@@ -275,11 +286,11 @@ export class OutlineRegionPicker extends LitElement {
               )}"
             >
               ${this.localize('region-setup')}
-            </mwc-button>
+            </md-filled-button>
           </div>
         </div>
         ${this.isServerBeingCreated
-          ? html`<mwc-linear-progress indeterminate></mwc-linear-progress>`
+          ? html`<md-linear-progress indeterminate></md-linear-progress>`
           : ''}
       </outline-step-view>
     `;

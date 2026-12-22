@@ -17,8 +17,8 @@
 import {LitElement, css, html} from 'lit';
 import {customElement, state, query, property} from 'lit/decorators.js';
 
-import '@material/mwc-icon';
-import '@material/mwc-icon-button';
+import '@material/web/icon/icon.js';
+import '@material/web/iconbutton/icon-button.js';
 
 // TODO (#2384): this tooltip is implemented by javascript and not css due to api limitations in our current version of Electron.
 // Once electron is updated, we should switch to the Popover API for better style control.
@@ -28,7 +28,7 @@ export class IconTooltip extends LitElement {
   @property({type: String}) icon: string = 'help';
 
   @state() tooltip?: HTMLElement;
-  @query('mwc-icon-button') iconElement: HTMLElement;
+  @query('md-icon-button') iconElement: HTMLElement;
 
   static styles = css`
     :host {
@@ -39,28 +39,29 @@ export class IconTooltip extends LitElement {
       color: var(--icon-tooltip-icon-color);
     }
 
-    mwc-icon,
-    mwc-icon-button {
-      --mdc-icon-size: var(--icon-tooltip-icon-size);
+    md-icon {
+      --md-icon-size: var(--icon-tooltip-icon-size);
     }
 
-    mwc-icon-button {
-      --mdc-icon-button-size: var(--icon-tooltip-button-size);
+    md-icon-button {
+      --md-icon-button-icon-size: var(--icon-tooltip-icon-size);
+      --md-icon-button-state-layer-height: var(--icon-tooltip-button-size);
+      --md-icon-button-state-layer-width: var(--icon-tooltip-button-size);
+      --md-sys-color-primary: currentColor;
+      --md-sys-color-on-surface: currentColor;
+      --md-sys-color-on-surface-variant: currentColor;
     }
   `;
 
   render() {
     if (this.text === undefined) {
-      return html`<mwc-icon>${this.icon}</mwc-icon>`;
+      return html`<md-icon>${this.icon}</md-icon>`;
     }
 
     return html`
-      <mwc-icon-button
-        @click=${this.insertTooltip}
-        @blur=${this.removeTooltip}
-        icon=${this.icon}
-      >
-      </mwc-icon-button>
+      <md-icon-button @click=${this.insertTooltip} @blur=${this.removeTooltip}>
+        <md-icon>${this.icon}</md-icon>
+      </md-icon-button>
     `;
   }
 

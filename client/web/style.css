@@ -91,9 +91,6 @@ body {
   --outline-input-text: var(--outline-black);
   --outline-input-border: var(--outline-medium-gray);
 
-  --mdc-typography-font-family: var(--outline-font-family);
-  --mdc-theme-primary: var(--outline-primary);
-
   --md-ref-typeface-brand: 'Jigsaw Sans';
   --md-ref-typeface-plain: var(--outline-font-family);
 
@@ -119,14 +116,6 @@ body {
   --md-sys-shape-corner-large: var(--outline-corner);
   --md-sys-shape-corner-medium: var(--outline-corner);
   --md-text-button-label-text-color: var(--outline-primary);
-
-  /* Style older Material Web Components */
-  --mdc-theme-surface: var(--outline-card-background);
-  --mdc-theme-on-surface: var(--outline-text-color);
-  --mdc-text-field-fill-color: var(--outline-input-bg);
-  --mdc-text-field-ink-color: var(--outline-input-text);
-  --mdc-text-field-label-ink-color: var(--outline-label-color);
-  --mdc-text-field-outlined-idle-border-color: var(--outline-input-border);
 
   /* default light theme */
   --outline-splash-title-color: var(--outline-primary-dark);
@@ -183,15 +172,6 @@ md-outlined-textarea {
   background-color: var(--outline-input-bg);
   color: var(--outline-input-text);
   border: 1px solid var(--outline-input-border);
-}
-
-/* Style Material Web Components textfields */
-mwc-textfield {
-  --mdc-text-field-fill-color: var(--outline-input-bg);
-  --mdc-text-field-ink-color: var(--outline-input-text);
-  --mdc-text-field-label-ink-color: var(--outline-label-color);
-  --mdc-text-field-outlined-idle-border-color: var(--outline-input-border);
-  --mdc-theme-primary: var(--outline-primary);
 }
 
 /* Fix for language selector */

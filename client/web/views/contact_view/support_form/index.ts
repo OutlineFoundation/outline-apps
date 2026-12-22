@@ -14,19 +14,13 @@
  * limitations under the License.
  */
 
-import {TextArea} from '@material/mwc-textarea';
-import {TextField} from '@material/mwc-textfield';
+import {MdFilledTextField} from '@material/web/all.js';
 
-import '@material/mwc-button';
-import '@material/mwc-textarea';
-import '@material/mwc-textfield';
 import {Localizer} from '@outline/infrastructure/i18n';
 import {html, css, LitElement, PropertyValues} from 'lit';
 import {customElement, property, state} from 'lit/decorators.js';
 import {live} from 'lit/directives/live.js';
 import {createRef, Ref, ref} from 'lit/directives/ref.js';
-
-type FormControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 /** Interface for tracking form data. */
 export declare interface FormValues {
@@ -42,31 +36,44 @@ export class SupportForm extends LitElement {
         --md-sys-color-primary: var(--outline-primary);
         --md-sys-color-on-surface: var(--outline-text-color);
         --md-sys-color-surface: var(--outline-card-background);
+        --md-sys-color-error: var(--outline-error);
 
         font-family: var(--outline-font-family);
         width: 100%;
         color: var(--outline-text-color);
       }
 
-      mwc-textarea,
-      mwc-textfield {
+      md-filled-text-field {
+        --md-filled-text-field-container-color: var(--outline-input-bg);
+        --md-filled-text-field-input-text-color: var(--outline-text-color);
+        --md-filled-text-field-label-text-color: var(--outline-label-color);
+        --md-filled-text-field-hover-label-text-color: var(
+          --outline-label-color
+        );
+        --md-filled-text-field-disabled-container-color: var(
+          --outline-input-bg
+        );
+        --md-filled-text-field-disabled-container-opacity: 1;
+        --md-filled-text-field-disabled-input-text-color: var(
+          --outline-label-color
+        );
+        --md-filled-text-field-disabled-input-text-opacity: 1;
+
         display: flex;
         margin: var(--outline-slim-gutter) 0;
-        --mdc-text-field-ink-color: var(--outline-text-color);
-        --mdc-text-field-label-ink-color: var(--outline-label-color);
-        --mdc-text-field-fill-color: var(--outline-input-bg);
-        --mdc-text-field-disabled-fill-color: var(--outline-input-bg);
-        --mdc-text-field-disabled-ink-color: var(--outline-label-color);
+        resize: none;
       }
 
-      mwc-button {
-        --mdc-theme-primary: var(--outline-primary);
-        --mdc-theme-on-primary: var(--outline-card-background);
+      md-text-button {
+        --md-text-button-container-height: 36px;
+        --md-text-button-container-shape: 4px;
+        --md-text-button-label-text-color: var(--outline-primary);
       }
 
       .actions {
         display: flex;
         justify-content: end;
+        text-transform: uppercase;
       }
     `,
   ];
@@ -89,8 +96,21 @@ export class SupportForm extends LitElement {
     super.updated(changedProperties);
 
     if (changedProperties.has('values')) {
-      queueMicrotask(() => this.checkFormValidity());
+      queueMicrotask(() => {
+        // New values mean a fresh form: drop any error left over from the
+        // previous ones.
+        for (const field of this.fields) {
+          field.error = false;
+        }
+        this.checkFormValidity();
+      });
     }
+  }
+
+  private get fields(): MdFilledTextField[] {
+    return Array.from(
+      this.formRef.value?.querySelectorAll<MdFilledTextField>('*[name]') ?? []
+    );
   }
 
   /** Checks the entire form's validity state. */
@@ -101,9 +121,17 @@ export class SupportForm extends LitElement {
     if (!this.formRef.value) {
       return;
     }
-    const fieldNodes =
-      this.formRef.value.querySelectorAll<FormControl>('*[name]');
-    this.valid = Array.from(fieldNodes).every(field => field.validity.valid);
+    this.valid = this.fields.every(field => field.validity.valid);
+  }
+
+  /**
+   * Shows the error state of the field that triggered the event if its value
+   * is invalid, and clears it otherwise.
+   */
+  private reportFieldValidity(e: Event) {
+    const field = e.target as MdFilledTextField;
+    field.error = !field.validity.valid;
+    this.checkFormValidity();
   }
 
   /** Cancels the form. */
@@ -126,7 +154,7 @@ export class SupportForm extends LitElement {
   private handleInput(e: InputEvent) {
     const target = e.target as HTMLInputElement;
     const key = target.name as keyof FormValues;
-    if (target instanceof TextField || target instanceof TextArea) {
+    if (target instanceof MdFilledTextField) {
       const {value} = target;
       (this.values as Record<string, string>)[key] = value;
     } else {
@@ -138,21 +166,24 @@ export class SupportForm extends LitElement {
   render() {
     return html`
       <form ${ref(this.formRef)} @submit=${this.submit}>
-        <mwc-textfield
+        <md-filled-text-field
           name="email"
           type="email"
           .label=${this.localize('support-form-email')}
           .value=${live(this.values.email ?? '')}
           .maxLength=${SupportForm.DEFAULT_MAX_LENGTH_INPUT}
-          autoValidate
-          .validationMessage=${this.localize('support-form-email-invalid')}
+          .errorText=${this.localize('support-form-email-invalid')}
           .disabled=${this.disabled}
-          @input=${this.handleInput}
-          @blur=${this.checkFormValidity}
-        ></mwc-textfield>
+          @input=${(e: InputEvent) => {
+            this.handleInput(e);
+            this.reportFieldValidity(e);
+          }}
+          @blur=${this.reportFieldValidity}
+        ></md-filled-text-field>
 
-        <mwc-textarea
+        <md-filled-text-field
           name="description"
+          type="textarea"
           .label=${this.localize('support-form-description')}
           .value=${live(this.values.description ?? '')}
           .rows=${SupportForm.MAX_ROWS_DESCRIPTION}
@@ -160,22 +191,23 @@ export class SupportForm extends LitElement {
           .disabled=${this.disabled}
           required
           @input=${this.handleInput}
-          @blur=${this.checkFormValidity}
+          @blur=${this.reportFieldValidity}
         >
-        </mwc-textarea>
+        </md-filled-text-field>
 
         <span class="actions">
-          <mwc-button
-            .label=${this.localize('cancel')}
+          <md-text-button
+            type="button"
             .disabled=${this.disabled}
             @click=${this.cancel}
-          ></mwc-button>
-          <mwc-button
+            >${this.localize('cancel')}</md-text-button
+          >
+          <md-text-button
             type="submit"
-            .label=${this.localize('submit')}
             .disabled=${!this.valid || this.disabled}
             @click=${this.submit}
-          ></mwc-button>
+            >${this.localize('submit')}</md-text-button
+          >
         </span>
       </form>
     `;

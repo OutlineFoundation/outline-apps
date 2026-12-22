@@ -21,7 +21,7 @@ import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 import type {ServerMetricsData} from './index';
 import '../icon_tooltip';
 import './index';
-import '@material/mwc-icon';
+import '@material/web/icon/icon.js';
 
 const SECONDS_IN_HOUR = 60 * 60;
 
@@ -85,8 +85,8 @@ export class ServerMetricsTunnelTimeRow extends LitElement {
       );
     }
 
-    mwc-icon {
-      --mdc-icon-size: var(--server-metrics-tunnel-time-row-icon-size);
+    md-icon {
+      --md-icon-size: var(--server-metrics-tunnel-time-row-icon-size);
     }
 
     .tunnel-time-container {
@@ -146,7 +146,7 @@ export class ServerMetricsTunnelTimeRow extends LitElement {
       >
         <div class="main-container">
           <div class="title-container">
-            <mwc-icon>timer</mwc-icon>
+            <md-icon>timer</md-icon>
             <h2 class="title">
               ${unsafeHTML(
                 this.localize(

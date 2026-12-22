@@ -54,13 +54,13 @@ describe('ContactView', () => {
   });
 
   it('shows the issue selector', () => {
-    const issueSelector = el.shadowRoot?.querySelector('mwc-select');
+    const issueSelector = el.shadowRoot?.querySelector('md-filled-select');
     expect(issueSelector).not.toBeNull();
   });
 
   it('shows the correct items in the selector', () => {
-    const issueSelector = el.shadowRoot!.querySelector('mwc-select')!;
-    const issueItemEls = issueSelector.querySelectorAll('mwc-list-item');
+    const issueSelector = el.shadowRoot!.querySelector('md-filled-select')!;
+    const issueItemEls = issueSelector.querySelectorAll('md-select-option');
     const issueTypes = Array.from(issueItemEls).map(
       el => (el as {value: string}).value
     );
@@ -97,12 +97,9 @@ describe('ContactView', () => {
     });
 
     it('reports the selected category', async () => {
-      const issueSelector = el.shadowRoot!.querySelector('mwc-select')!;
-      issueSelector.dispatchEvent(
-        new CustomEvent('selected', {
-          detail: {index: ISSUE_TYPES.indexOf('connection')},
-        })
-      );
+      const issueSelector = el.shadowRoot!.querySelector('md-filled-select')!;
+      issueSelector.value = 'connection';
+      issueSelector.dispatchEvent(new Event('change'));
       await nextFrame();
 
       supportForm.dispatchEvent(new CustomEvent('submit'));

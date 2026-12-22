@@ -14,7 +14,7 @@
   limitations under the License.
 */
 
-import '@material/mwc-button';
+import '@material/web/button/text-button.js';
 
 import {css, html, LitElement} from 'lit';
 import {customElement, query, state} from 'lit/decorators.js';
@@ -38,8 +38,8 @@ export class OutlineModalDialog extends LitElement {
         h3 {
           margin-bottom: 0;
         }
-        mwc-button {
-          --mdc-theme-primary: var(--primary-green);
+        md-text-button {
+          --md-sys-color-primary: var(--primary-green);
         }
       `,
     ];
@@ -53,8 +53,8 @@ export class OutlineModalDialog extends LitElement {
         <p class="buttons">
           ${this.buttons.map(
             (button, index) =>
-              html`<mwc-button @click=${() => this.buttonTapped(index)}
-                >${button}</mwc-button
+              html`<md-text-button @click=${() => this.buttonTapped(index)}
+                >${button}</md-text-button
               >`
           )}
         </p>
