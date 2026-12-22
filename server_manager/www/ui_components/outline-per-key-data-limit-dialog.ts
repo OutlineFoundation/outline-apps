@@ -14,36 +14,31 @@
   limitations under the License.
 */
 
-import '@polymer/paper-button/paper-button';
-import '@polymer/paper-checkbox/paper-checkbox';
-import '@polymer/paper-dialog/paper-dialog';
-import '@polymer/paper-dropdown-menu/paper-dropdown-menu';
-import '@polymer/paper-input/paper-input';
-import '@polymer/paper-item/paper-item';
-import '@polymer/paper-listbox/paper-listbox';
+import '@material/mwc-button';
+import '@material/mwc-checkbox';
+import '@material/mwc-formfield';
+import '@material/mwc-icon';
+import '@material/mwc-list/mwc-list-item';
+import '@material/mwc-select';
+import '@material/mwc-textfield';
 
-import {PaperDialogElement} from '@polymer/paper-dialog/paper-dialog';
-import {PaperInputElement} from '@polymer/paper-input/paper-input';
-import {PaperListboxElement} from '@polymer/paper-listbox/paper-listbox';
+import type {Checkbox} from '@material/mwc-checkbox';
+import type {Select} from '@material/mwc-select';
+import type {TextField} from '@material/mwc-textfield';
+
 import {css, html, LitElement} from 'lit';
 import {customElement, property, state} from 'lit/decorators.js';
 
 import {COMMON_STYLES} from './cloud-install-styles';
+import {restrictInputCharacters} from './input_filter';
 import {
   bytesToDisplayDataAmount,
   DisplayDataAmount,
   displayDataAmountToBytes,
   formatBytesParts,
 } from '../data_formatting';
+import type {Localizer} from '../localization';
 
-/**
- * A floating window representing settings specific to individual access keys. Its state is
- * dynamically set when opened using the open() method instead of with any in-HTML attributes.
- *
- * This element relies on conceptual separation of the data limit as input by the user, the data
- * limit of the UI key, and the actual data limit as saved on the server.  App controls the UI data
- * limit and the request to the server, and the display key in the element is never itself changed.
- */
 @customElement('outline-per-key-data-limit-dialog')
 export class OutlinePerKeyDataLimitDialog extends LitElement {
   static get styles() {
@@ -52,8 +47,6 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
       css`
         #container {
           width: 100%;
-          display: flex;
-          flex-flow: column nowrap;
         }
 
         #dataLimitIcon {
@@ -62,6 +55,7 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
         }
 
         #headerSection {
+          align-items: center;
           display: flex;
           flex-direction: row;
           padding: 0 12px;
@@ -84,46 +78,40 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
           margin-top: 10px;
           display: flex;
           flex-direction: row-reverse;
-        }
-
-        paper-button {
-          display: flex;
-          height: 36px;
-          text-align: center;
+          gap: 8px;
         }
 
         #save {
-          background-color: var(--primary-green);
-          color: #fff;
-        }
-
-        #save[disabled] {
-          color: var(--dark-gray);
-          background-color: rgba(0, 0, 0, 0.13);
+          --mdc-theme-primary: var(--primary-green);
+          --mdc-theme-on-primary: #fff;
+          --mdc-button-disabled-fill-color: rgba(0, 0, 0, 0.13);
+          --mdc-button-disabled-ink-color: var(--dark-gray);
         }
 
         #menu {
+          align-items: flex-start;
           display: flex;
           flex-flow: row nowrap;
+          gap: 10px;
+        }
+
+        mwc-textfield,
+        mwc-select {
+          --mdc-text-field-fill-color: transparent;
+          --mdc-select-fill-color: transparent;
+        }
+
+        #dataLimitInput {
+          width: 120px;
         }
 
         #unitsDropdown {
-          width: 50px;
-          padding: 0 10px;
+          width: 100px;
         }
 
-        paper-checkbox {
-          /* We want the ink to be the color we're going to, not coming from */
-          --paper-checkbox-checked-color: var(--primary-green);
-          --paper-checkbox-checked-ink-color: var(--dark-gray);
-          --paper-checkbox-unchecked-color: var(--dark-gray);
-          --paper-checkbox-unchecked-ink-color: var(--primary-green);
-        }
-
-        paper-listbox paper-item:hover {
-          cursor: pointer;
-          background-color: var(--background-contrast-color);
-          color: #fff;
+        mwc-formfield {
+          --mdc-theme-secondary: var(--primary-green);
+          --mdc-checkbox-unchecked-color: var(--dark-gray);
         }
       `,
     ];
@@ -152,38 +140,16 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
    * @member language The ISO 3166-1 alpha-2 language code used for i18n.
    */
   @property({type: String}) language = '';
-  @property({type: Function}) localize: Function;
+  @property({attribute: false}) localize: Localizer;
 
   private _onDataLimitSet?: OnSetDataLimitHandler;
   private _onDataLimitRemoved?: OnRemoveDataLimitHandler;
 
   override render() {
     return html`
-      <style>
-        /* Custom element mixins with brackets don't work in style() */
-        #unitsDropdown {
-          --paper-input-container-underline: {
-            display: none;
-          }
-          --paper-input-container-underline-focus: {
-            display: none;
-          }
-        }
-        #dataLimitInput {
-          --paper-input-container-label-focus: {
-            color: rgb(123, 123, 123);
-          }
-        }
-      </style>
-      <paper-dialog
-        id="container"
-        @opened-changed=${this._onDialogOpenedChanged}
-      >
+      <dialog id="container" @close=${this._onDialogClosed}>
         <div id="headerSection">
-          <iron-icon
-            id="dataLimitIcon"
-            icon="icons:perm-data-setting"
-          ></iron-icon>
+          <mwc-icon id="dataLimitIcon">perm_data_setting</mwc-icon>
           <h3>
             ${this.localize(
               'per-key-data-limit-dialog-title',
@@ -193,26 +159,29 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
           </h3>
         </div>
         <div id="menuSection">
-          <paper-checkbox
-            ?checked=${this._showDataLimit}
-            @tap=${this._setCustomLimitTapped}
+          <mwc-formfield
+            label=${this.localize('per-key-data-limit-dialog-set-custom')}
           >
-            ${this.localize('per-key-data-limit-dialog-set-custom')}
-          </paper-checkbox>
+            <mwc-checkbox
+              .checked=${this._showDataLimit}
+              @change=${this._setCustomLimitChanged}
+            ></mwc-checkbox>
+          </mwc-formfield>
           ${this._showDataLimit ? this.renderDataLimit() : ''}
         </div>
         <div id="buttonsSection">
-          <paper-button
+          <mwc-button
             id="save"
+            unelevated
             ?disabled=${!this._enableSave}
-            @tap=${this._onSaveButtonTapped}
-            >${this.localize('save')}</paper-button
+            @click=${this._onSaveButtonTapped}
+            >${this.localize('save')}</mwc-button
           >
-          <paper-button @tap=${this.close}
-            >${this.localize('cancel')}</paper-button
+          <mwc-button @click=${this.close}
+            >${this.localize('cancel')}</mwc-button
           >
         </div>
-      </paper-dialog>
+      </dialog>
     `;
   }
 
@@ -221,33 +190,29 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
       <div id="menu">
         <!-- This input doesn't work for languages which don't use decimal points or Arabic numerals
            but it's difficult to accept internationalized inputs.  -->
-        <paper-input
+        <mwc-textfield
           id="dataLimitInput"
           label=${this.localize('data-limit')}
-          always-float-label
-          allowed-pattern="[0-9\\.]"
           pattern="[0-9]+(\\.[0-9]*)?"
-          auto-validate
-          value=${this._initialValue()}
+          autoValidate
+          .value=${this._initialValue()}
           size="7"
+          @beforeinput=${restrictInputCharacters(/[0-9.]/)}
           @keyup=${this._setSaveButtonDisabledState}
         >
-        </paper-input>
-        <paper-dropdown-menu id="unitsDropdown" noink>
-          <paper-listbox
-            id="unitsListbox"
-            slot="dropdown-content"
-            attr-for-selected="name"
-            selected="${this._initialUnit()}"
+        </mwc-textfield>
+        <mwc-select
+          id="unitsDropdown"
+          fixedMenuPosition
+          .value=${this._initialUnit()}
+        >
+          <mwc-list-item value="GB"
+            >${this._getInternationalizedUnit(1000000000)}</mwc-list-item
           >
-            <paper-item name="GB"
-              >${this._getInternationalizedUnit(1000000000)}</paper-item
-            >
-            <paper-item name="MB"
-              >${this._getInternationalizedUnit(1000000)}</paper-item
-            >
-          </paper-listbox>
-        </paper-dropdown-menu>
+          <mwc-list-item value="MB"
+            >${this._getInternationalizedUnit(1000000)}</mwc-list-item
+          >
+        </mwc-select>
       </div>
     `;
   }
@@ -256,8 +221,12 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
     return this.shadowRoot.querySelector(selector) as T;
   }
 
-  private get _input(): PaperInputElement {
-    return this._queryAs<PaperInputElement>('#dataLimitInput');
+  private get _dialog(): HTMLDialogElement {
+    return this._queryAs<HTMLDialogElement>('#container');
+  }
+
+  private get _input(): TextField {
+    return this._queryAs<TextField>('#dataLimitInput');
   }
 
   private _dataLimitValue() {
@@ -265,9 +234,7 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
   }
 
   private _dataLimitUnit(): 'GB' | 'MB' {
-    return this._queryAs<PaperListboxElement>('#unitsListbox').selected as
-      | 'GB'
-      | 'MB';
+    return this._queryAs<Select>('#unitsDropdown').value as 'GB' | 'MB';
   }
 
   private _getInternationalizedUnit(bytes: number) {
@@ -285,8 +252,8 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
     );
   }
 
-  private async _setCustomLimitTapped() {
-    this._showDataLimit = !this._showDataLimit;
+  private async _setCustomLimitChanged(event: Event) {
+    this._showDataLimit = (event.target as Checkbox).checked;
     if (this._showDataLimit) {
       await this.updateComplete;
       this._input?.focus();
@@ -294,7 +261,7 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
   }
 
   private _setSaveButtonDisabledState() {
-    this._enableSave = !(this._input?.invalid ?? false);
+    this._enableSave = this._input?.checkValidity() ?? true;
   }
 
   private async _onSaveButtonTapped() {
@@ -357,7 +324,7 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
    * @param onDataLimitRemoved - Callback for when a data limit is removed.  Must return whether or
    *    not the data limit was removed successfully.  Must not throw or change the dialog's state.
    */
-  public open(
+  public async open(
     keyName: string,
     keyLimitBytes: number,
     onDataLimitSet: OnSetDataLimitHandler,
@@ -368,27 +335,27 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
     this._showDataLimit = this._initialDataLimitBytes !== undefined;
     this._onDataLimitSet = onDataLimitSet;
     this._onDataLimitRemoved = onDataLimitRemoved;
+    this._dialog.showModal();
 
-    this._queryAs<PaperListboxElement>('#unitsListbox')?.select(
-      this._initialUnit()
-    );
+    await this.updateComplete;
+    // The value binding does not reset what the user typed the last time the dialog was open.
+    if (this._input) {
+      this._input.value = this._initialValue();
+      this._queryAs<Select>('#unitsDropdown').value = this._initialUnit();
+    }
     this._setSaveButtonDisabledState();
-    this._queryAs<PaperDialogElement>('#container').open();
   }
 
-  private _onDialogOpenedChanged(openedChanged: CustomEvent<{value: boolean}>) {
-    const dialogWasClosed = !openedChanged.detail.value;
-    if (dialogWasClosed) {
-      delete this._onDataLimitSet;
-      delete this._onDataLimitRemoved;
-    }
+  private _onDialogClosed() {
+    delete this._onDataLimitSet;
+    delete this._onDataLimitRemoved;
   }
 
   /**
    * Closes the dialog.
    */
   public close() {
-    this._queryAs<PaperDialogElement>('#container').close();
+    this._dialog.close();
   }
 }
 

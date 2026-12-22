@@ -13,153 +13,173 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/polymer/polymer-legacy';
 
-import {IronFitBehavior} from '@polymer/iron-fit-behavior/iron-fit-behavior';
-import {Polymer} from '@polymer/polymer/lib/legacy/polymer-fn';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
+import {css, html, LitElement} from 'lit';
+import {customElement, property} from 'lit/decorators.js';
 
-export interface OutlineHelpBubble extends Element {
-  show(
-    positionTarget: Element,
-    arrowDirection: string,
-    leftOrRightOffset: string
-  ): void;
-  hide(): void;
-}
+import {COMMON_STYLES} from './cloud-install-styles';
 
-Polymer({
-  _template: html`
-    <style include="cloud-install-styles"></style>
-    <style>
-      :host {
-        margin: 10px;
-        z-index: 100;
-      }
-      paper-button {
-        color: var(--primary-green);
-      }
-      .helpContent {
-        background-color: #fff;
-        color: #000;
-        padding: 24px;
-        font-size: 14px;
-        width: 250px;
-        border-radius: 4px;
-        box-shadow: 0 8px 10px 0 rgba(0, 0, 0, 0.2);
-      }
-      .upArrowWrapper,
-      .downArrowWrapper,
-      .rightArrowWrapper,
-      .leftArrowWrapper {
-        display: none;
-        position: absolute;
-        text-align: center;
-      }
-      :host(.showArrow-up) .upArrowWrapper,
-      :host(.showArrow-down) .downArrowWrapper,
-      :host(.showArrow-left) .leftArrowWrapper,
-      :host(.showArrow-right) .rightArrowWrapper {
-        display: block;
-      }
-      .upArrowWrapper {
-        top: -13px;
-        width: 100%;
-        left: 0px;
-      }
-      .downArrowWrapper {
-        top: 100%;
-        width: 100%;
-        left: 0px;
-        margin-top: -3px;
-      }
-      .rightArrowWrapper {
-        top: 8px;
-        left: 100%;
-      }
-      .leftArrowWrapper {
-        top: 8px;
-        left: -10px;
-      }
-      .upArrow,
-      .downArrow,
-      .rightArrow,
-      .leftArrow {
-        width: 0px;
-        height: 0px;
-        display: inline-block;
-      }
-      .upArrow {
-        border-bottom: 10px solid #fff;
-        border-left: 10px solid transparent;
-        border-right: 10px solid transparent;
-      }
-      .downArrow {
-        border-top: 10px solid #fff;
-        border-left: 10px solid transparent;
-        border-right: 10px solid transparent;
-      }
-      .rightArrow {
-        border-left: 10px solid #fff;
-        border-top: 10px solid transparent;
-        border-bottom: 10px solid transparent;
-      }
-      .leftArrow {
-        border-right: 10px solid #fff;
-        border-top: 10px solid transparent;
-        border-bottom: 10px solid transparent;
-      }
-      /* rtl:begin:ignore */
-      /* Multiple :host selectors must not have spacing between them */
-      :host(:dir(ltr)):host(.offset-right) .upArrowWrapper,
-      :host(:dir(ltr)):host(.offset-right) .downArrowWrapper {
-        margin-left: 35%;
-      }
-      :host(:dir(ltr)):host(.offset-left) .upArrowWrapper,
-      :host(:dir(ltr)):host(.offset-left) .downArrowWrapper {
-        margin-left: -35%;
-      }
-      :host(:dir(rtl)):host(.offset-right) .upArrowWrapper,
-      :host(:dir(rtl)):host(.offset-right) .downArrowWrapper {
-        margin-right: 35%;
-      }
-      :host(:dir(rtl)):host(.offset-left) .upArrowWrapper,
-      :host(:dir(rtl)):host(.offset-left) .downArrowWrapper {
-        margin-right: -35%;
-      }
-      /* rtl:end:ignore */
-    </style>
-    <div class="rightArrowWrapper"><div class="rightArrow"></div></div>
-    <div class="leftArrowWrapper"><div class="leftArrow"></div></div>
-    <div class="upArrowWrapper"><div class="upArrow"></div></div>
-    <div class="downArrowWrapper"><div class="downArrow"></div></div>
-    <div class="helpContent"><slot></slot></div>
-  `,
+/** The space to leave between the help bubble and its position target, for the arrow. */
+const MARGIN_PX = 10;
 
-  is: 'outline-help-bubble',
+/**
+ * A bubble with an arrow that points at the element it gives help about. It is hidden until
+ * `show()` is called, and fires `outline-help-bubble-dismissed` when it is hidden again.
+ */
+@customElement('outline-help-bubble')
+export class OutlineHelpBubble extends LitElement {
+  /**
+   * The side of the bubble to align with the position target: with `bottom` the bubble is above
+   * the target, and with `top` it is below it.
+   */
+  @property({type: String, attribute: 'vertical-align'}) verticalAlign:
+    | 'top'
+    | 'bottom' = 'top';
+  /** The edge of the bubble to align with the same edge of the position target. */
+  @property({type: String, attribute: 'horizontal-align'}) horizontalAlign:
+    | 'left'
+    | 'right' = 'left';
 
-  behaviors: [IronFitBehavior],
+  private positionTarget: Element = null;
+  private readonly refit = () => this.fit();
 
-  ready() {
-    // Prevent help bubble from overlapping with it's positionTarget.
-    this.setAttribute('no-overlap', true);
+  static get styles() {
+    return [
+      COMMON_STYLES,
+      css`
+        :host {
+          position: fixed;
+          z-index: 100;
+        }
+        :host([hidden]) {
+          display: none;
+        }
+        ::slotted(mwc-button) {
+          --mdc-theme-primary: var(--primary-green);
+        }
+        .helpContent {
+          background-color: #fff;
+          color: #000;
+          padding: 24px;
+          font-size: 14px;
+          width: 250px;
+          border-radius: 4px;
+          box-shadow: 0 8px 10px 0 rgba(0, 0, 0, 0.2);
+        }
+        .upArrowWrapper,
+        .downArrowWrapper,
+        .rightArrowWrapper,
+        .leftArrowWrapper {
+          display: none;
+          position: absolute;
+          text-align: center;
+        }
+        :host(.showArrow-up) .upArrowWrapper,
+        :host(.showArrow-down) .downArrowWrapper,
+        :host(.showArrow-left) .leftArrowWrapper,
+        :host(.showArrow-right) .rightArrowWrapper {
+          display: block;
+        }
+        .upArrowWrapper {
+          top: -13px;
+          width: 100%;
+          left: 0px;
+        }
+        .downArrowWrapper {
+          top: 100%;
+          width: 100%;
+          left: 0px;
+          margin-top: -3px;
+        }
+        .rightArrowWrapper {
+          top: 8px;
+          left: 100%;
+        }
+        .leftArrowWrapper {
+          top: 8px;
+          left: -10px;
+        }
+        .upArrow,
+        .downArrow,
+        .rightArrow,
+        .leftArrow {
+          width: 0px;
+          height: 0px;
+          display: inline-block;
+        }
+        .upArrow {
+          border-bottom: 10px solid #fff;
+          border-left: 10px solid transparent;
+          border-right: 10px solid transparent;
+        }
+        .downArrow {
+          border-top: 10px solid #fff;
+          border-left: 10px solid transparent;
+          border-right: 10px solid transparent;
+        }
+        .rightArrow {
+          border-left: 10px solid #fff;
+          border-top: 10px solid transparent;
+          border-bottom: 10px solid transparent;
+        }
+        .leftArrow {
+          border-right: 10px solid #fff;
+          border-top: 10px solid transparent;
+          border-bottom: 10px solid transparent;
+        }
+        :host(.offset-right) .upArrowWrapper,
+        :host(.offset-right) .downArrowWrapper {
+          margin-inline-start: 35%;
+        }
+        :host(.offset-left) .upArrowWrapper,
+        :host(.offset-left) .downArrowWrapper {
+          margin-inline-start: -35%;
+        }
+      `,
+    ];
+  }
 
+  render() {
+    return html`
+      <div class="rightArrowWrapper"><div class="rightArrow"></div></div>
+      <div class="leftArrowWrapper"><div class="leftArrow"></div></div>
+      <div class="upArrowWrapper"><div class="upArrow"></div></div>
+      <div class="downArrowWrapper"><div class="downArrow"></div></div>
+      <div class="helpContent"><slot></slot></div>
+    `;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
     // Help bubble should default to hidden until show is called.
-    this.setAttribute('hidden', true);
-  },
+    if (!this.positionTarget) {
+      this.hidden = true;
+    }
+  }
 
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.stopRefitting();
+  }
+
+  /**
+   * Shows the bubble next to `positionTarget`.
+   *
+   * @param positionTarget The element the bubble gives help about.
+   * @param arrowDirection The side of the bubble that has the arrow: up, down, left or right.
+   * @param leftOrRightOffset Moves an up or down arrow to the left or the right of the bubble,
+   *     e.g. to display an up-pointing arrow on the top right.
+   */
   show(
     positionTarget: Element,
     arrowDirection: string,
     leftOrRightOffset: string
   ) {
-    this.removeAttribute('hidden');
+    this.hidden = false;
 
     // Set arrow direction.
     this.classList.add('showArrow-' + arrowDirection);
 
-    // Apply left or right offset to arrow, e.g. display an up-pointing
-    // arrow on the top right.
     const isUpOrDown = arrowDirection === 'up' || arrowDirection === 'down';
     if (
       isUpOrDown &&
@@ -170,17 +190,53 @@ Polymer({
 
     // Position the help bubble.
     this.positionTarget = positionTarget;
-    this.refit();
+    this.fit();
 
     // Listen to scroll and resize events so the help bubble can reposition if needed.
-    window.addEventListener('scroll', this.refit.bind(this));
-    window.addEventListener('resize', this.refit.bind(this));
-  },
+    window.addEventListener('scroll', this.refit, true);
+    window.addEventListener('resize', this.refit);
+  }
 
   hide() {
-    this.setAttribute('hidden', true);
-    window.removeEventListener('scroll', this.refit.bind(this));
-    window.removeEventListener('resize', this.refit.bind(this));
-    this.fire('outline-help-bubble-dismissed');
-  },
-});
+    if (this.hidden) {
+      return;
+    }
+    this.hidden = true;
+    this.stopRefitting();
+    this.dispatchEvent(
+      new CustomEvent('outline-help-bubble-dismissed', {
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  private stopRefitting() {
+    window.removeEventListener('scroll', this.refit, true);
+    window.removeEventListener('resize', this.refit);
+  }
+
+  /**
+   * Positions the bubble next to its position target, without overlapping it and within the
+   * window where possible.
+   */
+  private fit() {
+    if (this.hidden || !this.positionTarget) {
+      return;
+    }
+    const target = this.positionTarget.getBoundingClientRect();
+    const {width, height} = this.getBoundingClientRect();
+
+    const top =
+      this.verticalAlign === 'bottom'
+        ? target.top - height - MARGIN_PX
+        : target.bottom + MARGIN_PX;
+    const left =
+      this.horizontalAlign === 'right' ? target.right - width : target.left;
+
+    const maxTop = window.innerHeight - height - MARGIN_PX;
+    const maxLeft = window.innerWidth - width - MARGIN_PX;
+    this.style.top = `${Math.max(MARGIN_PX, Math.min(top, maxTop))}px`;
+    this.style.left = `${Math.max(MARGIN_PX, Math.min(left, maxLeft))}px`;
+  }
+}

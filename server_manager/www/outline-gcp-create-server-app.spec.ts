@@ -64,7 +64,7 @@ describe('GcpCreateServerApp', () => {
     });
 
     it('localizes the project ID input label', () => {
-      // paper-input renders its label in its own shadow root, so check the
+      // mwc-textfield renders its label in its own shadow root, so check the
       // attribute rather than the flattened text.
       const input = el.shadowRoot.querySelector('#projectName');
       expect(input.getAttribute('label')).toBe(
@@ -75,7 +75,7 @@ describe('GcpCreateServerApp', () => {
     it('renders a localized, disabled button while the project is created', async () => {
       el.isProjectBeingCreated = true;
       await el.updateComplete;
-      const button = el.shadowRoot.querySelector('paper-button');
+      const button = el.shadowRoot.querySelector('mwc-button');
       expect(button.textContent).toContain(
         '[localized:gcp-create-server-in-progress]'
       );

@@ -13,63 +13,79 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/polymer/polymer-legacy';
 
-import '@polymer/paper-button/paper-button';
-import '@polymer/paper-dialog/paper-dialog';
-import './cloud-install-styles';
-import {Polymer} from '@polymer/polymer/lib/legacy/polymer-fn';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
+import '@material/mwc-button';
 
-export interface OutlineMetricsOptionDialog extends Element {
-  showMetricsOptInDialog(): void;
-}
+import {css, html, LitElement} from 'lit';
+import {customElement, property, query} from 'lit/decorators.js';
+import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 
-Polymer({
-  _template: html`
-    <style include="cloud-install-styles">
-      .link {
-        text-decoration: underline;
-        color: rgba(0, 0, 0, 0.54);
-      }
-    </style>
-    <paper-dialog id="metricsEnabledDialog" modal="">
-      <div class="dialogBanner"><img src="images/metrics.png" /></div>
-      <h3>[[localize('metrics-title')]]</h3>
-      <p
-        inner-h-t-m-l="[[localize('metrics-description', 'openLink', '<a class=link href=https://getoutline.org/policies/data-collection>', 'closeLink', '</a>')]]"
-      ></p>
-      <div class="buttons">
-        <paper-button dialog-dismiss="" on-tap="disableMetricsRequested"
-          >[[localize('metrics-skip')]]</paper-button
-        >
-        <paper-button
-          autofocus=""
-          dialog-dismiss=""
-          on-tap="enableMetricsRequested"
-          >[[localize('metrics-share')]]</paper-button
-        >
-      </div>
-    </paper-dialog>
-  `,
+import {COMMON_STYLES} from './cloud-install-styles';
+import type {Localizer} from '../localization';
 
-  is: 'outline-metrics-option-dialog',
+/**
+ * Asks the user whether to share metrics. Fires `EnableMetricsRequested` or
+ * `DisableMetricsRequested` depending on the answer.
+ */
+@customElement('outline-metrics-option-dialog')
+export class OutlineMetricsOptionDialog extends LitElement {
+  @property({attribute: false}) localize: Localizer;
 
-  properties: {
-    localize: {
-      type: Function,
-    },
-  },
+  @query('#metricsEnabledDialog') private dialog: HTMLDialogElement;
+
+  static get styles() {
+    return [
+      COMMON_STYLES,
+      css`
+        .link {
+          text-decoration: underline;
+          color: rgba(0, 0, 0, 0.54);
+        }
+      `,
+    ];
+  }
+
+  render() {
+    return html`
+      <dialog
+        id="metricsEnabledDialog"
+        @cancel=${(e: Event) => e.preventDefault()}
+      >
+        <div class="dialogBanner"><img src="images/metrics.png" /></div>
+        <h3>${this.localize('metrics-title')}</h3>
+        <p>
+          ${unsafeHTML(
+            this.localize(
+              'metrics-description',
+              'openLink',
+              '<a class=link href=https://getoutline.org/policies/data-collection>',
+              'closeLink',
+              '</a>'
+            )
+          )}
+        </p>
+        <div class="buttons">
+          <mwc-button @click=${() => this.answer('DisableMetricsRequested')}
+            >${this.localize('metrics-skip')}</mwc-button
+          >
+          <mwc-button
+            autofocus
+            @click=${() => this.answer('EnableMetricsRequested')}
+            >${this.localize('metrics-share')}</mwc-button
+          >
+        </div>
+      </dialog>
+    `;
+  }
 
   showMetricsOptInDialog() {
-    this.$.metricsEnabledDialog.open();
-  },
+    this.dialog.showModal();
+  }
 
-  enableMetricsRequested() {
-    this.fire('EnableMetricsRequested');
-  },
-
-  disableMetricsRequested() {
-    this.fire('DisableMetricsRequested');
-  },
-});
+  private answer(eventName: string) {
+    this.dialog.close();
+    this.dispatchEvent(
+      new CustomEvent(eventName, {bubbles: true, composed: true})
+    );
+  }
+}

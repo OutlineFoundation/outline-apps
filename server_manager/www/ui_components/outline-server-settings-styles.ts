@@ -14,57 +14,26 @@
   limitations under the License.
 */
 
-import {html} from '@polymer/polymer/lib/utils/html-tag';
+import {css} from 'lit';
 
-//  outline-server-settings-styles
-//  This file holds common styles for outline-server-settings and outline-validated-input
-const styleElement = document.createElement('dom-module');
-styleElement.appendChild(
-  html` <style>
-    /* Skip processing these with postcss-rtl as it incorrectly parses the border-color
-        in the paper-input-container-underline-focus mixin.
-        https://github.com/vkalinichev/postcss-rtl/issues/50 */
-    /* rtl:begin:ignore */
-    paper-input {
-      /* Matches the max width of outline-validated-input  */
-      max-width: 545px;
-      /* Removes extra padding added by children of paper-input */
-      margin-top: -8px;
-      /* Create space for error messages */
-      margin-bottom: 14px;
-      --paper-input-container-label-focus: {
-        color: var(--primary-green);
-      }
-      --paper-input-container-underline-focus: {
-        border-color: var(--primary-green);
-      }
-      --paper-input-container-label: {
-        font-size: 14px;
-        line-height: 22px;
-      }
-      --paper-input-container-color: var(--medium-gray);
-      --paper-input-container-input: {
-        color: #fff;
-      }
-      --paper-input-container-invalid-color: #f28b82;
-    }
-    /* rtl:end:ignore */
+/** Styles for the text fields in the server settings, which have a dark background. */
+export const SERVER_SETTINGS_INPUT_STYLES = css`
+  mwc-textfield {
+    --mdc-text-field-fill-color: transparent;
+    --mdc-text-field-ink-color: #fff;
+    --mdc-text-field-label-ink-color: var(--medium-gray);
+    --mdc-text-field-idle-line-color: var(--medium-gray);
+    --mdc-text-field-hover-line-color: #fff;
+    --mdc-theme-error: #f28b82;
+    /* Matches the max width of outline-validated-input  */
+    max-width: 545px;
+    /* Create space for error messages */
+    margin-bottom: 14px;
+  }
 
-    paper-input[readonly] {
-      --paper-input-container-underline: {
-        display: none;
-      }
-      --paper-input-container-underline-focus: {
-        display: none;
-      }
-      --paper-input-container-underline-disabled: {
-        display: none;
-      }
-      --paper-input-container-disabled: {
-        opacity: 1;
-      }
-    }
-  </style>`
-);
-
-styleElement.register('outline-server-settings-styles');
+  mwc-textfield.readonly {
+    --mdc-text-field-idle-line-color: transparent;
+    --mdc-text-field-hover-line-color: transparent;
+    --mdc-theme-primary: transparent;
+  }
+`;

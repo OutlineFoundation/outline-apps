@@ -13,182 +13,187 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/polymer/polymer-legacy';
 
-import '@polymer/iron-pages/iron-pages';
-import './cloud-install-styles';
+import '@material/mwc-button';
 import './outline-step-view';
 
-import {Polymer} from '@polymer/polymer/lib/legacy/polymer-fn';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
+import {css, html, LitElement} from 'lit';
+import {customElement, property, state} from 'lit/decorators.js';
 
-export interface OutlineDoOauthStep extends Element {
-  onCancel: Function;
-  showConnectAccount(): void;
-  showAccountActive(): void;
-  showBilling(): void;
-  showEmailVerification(): void;
-}
+import {COMMON_STYLES} from './cloud-install-styles';
+import type {Localizer} from '../localization';
 
-Polymer({
-  _template: html`
-    <style include="cloud-install-styles">
-      :host {
-      }
-      .container {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        height: 100%;
-        align-items: center;
-        padding: 132px 0;
-        font-size: 14px;
-      }
-      #connectAccount img {
-        width: 48px;
-        height: 48px;
-        margin-bottom: 12px;
-      }
-      .card {
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        justify-content: space-between;
-        margin: 24px 0;
-        padding: 24px;
-        background: var(--background-contrast-color);
-        box-shadow:
-          0 0 2px 0 rgba(0, 0, 0, 0.14),
-          0 2px 2px 0 rgba(0, 0, 0, 0.12),
-          0 1px 3px 0 rgba(0, 0, 0, 0.2);
-        border-radius: 2px;
-      }
-      @media (min-width: 1025px) {
-        paper-card {
-          /* Set min with for the paper-card to grow responsively. */
-          min-width: 600px;
-        }
-      }
-      .card p {
-        color: var(--light-gray);
-        width: 100%;
-        text-align: center;
-      }
-      .card paper-button {
-        color: var(--light-gray);
-        width: 100%;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        border-radius: 2px;
-      }
-      .card paper-button[disabled] {
-        color: var(--medium-gray);
-        background: transparent;
-      }
-      /* Mirror images */
-      :host(:dir(rtl)) .mirror {
-        transform: scaleX(-1);
-      }
-    </style>
+/** Styles shared by the steps that walk the user through connecting a cloud account. */
+export const OAUTH_STEP_STYLES = css`
+  .container {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 100%;
+    align-items: center;
+    padding: 132px 0;
+    font-size: 14px;
+  }
+  #connectAccount img {
+    width: 48px;
+    height: 48px;
+    margin-bottom: 12px;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    margin: 24px 0;
+    padding: 24px;
+    background: var(--background-contrast-color);
+    box-shadow:
+      0 0 2px 0 rgba(0, 0, 0, 0.14),
+      0 2px 2px 0 rgba(0, 0, 0, 0.12),
+      0 1px 3px 0 rgba(0, 0, 0, 0.2);
+    border-radius: 2px;
+  }
+  @media (min-width: 1025px) {
+    .card {
+      /* Set min with for the card to grow responsively. */
+      min-width: 600px;
+    }
+  }
+  .card p {
+    color: var(--light-gray);
+    width: 100%;
+    text-align: center;
+  }
+  .card mwc-button {
+    --mdc-theme-primary: var(--light-gray);
+    --mdc-button-outline-color: rgba(255, 255, 255, 0.12);
+    --mdc-button-disabled-ink-color: var(--medium-gray);
+    --mdc-button-disabled-outline-color: rgba(255, 255, 255, 0.12);
+  }
+  /* Mirror images */
+  :host(:dir(rtl)) .mirror {
+    transform: scaleX(-1);
+  }
+`;
 
-    <iron-pages id="pages" attr-for-selected="id" selected="{{ currentPage }}">
-      <outline-step-view id="connectAccount">
-        <span slot="step-title">[[localize('oauth-connect-title')]]</span>
+type OauthPage =
+  | 'connectAccount'
+  | 'verifyEmail'
+  | 'enterBilling'
+  | 'accountActive';
+
+@customElement('outline-do-oauth-step')
+export class OutlineDoOauthStep extends LitElement {
+  @property({attribute: false}) localize: Localizer;
+  @property({attribute: false}) onCancel: () => void;
+
+  @state() private currentPage: OauthPage = 'connectAccount';
+
+  static get styles() {
+    return [COMMON_STYLES, OAUTH_STEP_STYLES];
+  }
+
+  render() {
+    return html`
+      <outline-step-view
+        id="connectAccount"
+        ?hidden=${this.currentPage !== 'connectAccount'}
+      >
+        <span slot="step-title">${this.localize('oauth-connect-title')}</span>
         <span slot="step-description"
-          >[[localize('oauth-connect-description')]]</span
+          >${this.localize('oauth-connect-description')}</span
         >
-        <paper-card class="card">
+        <div class="card">
           <div class="container">
             <img src="images/digital_ocean_logo.svg" />
-            <p>[[localize('oauth-connect-tag')]]</p>
+            <p>${this.localize('oauth-connect-tag')}</p>
           </div>
-          <paper-button on-tap="_cancelTapped"
-            >[[localize('cancel')]]</paper-button
+          <mwc-button outlined fullwidth @click=${this.cancelTapped}
+            >${this.localize('cancel')}</mwc-button
           >
-        </paper-card>
+        </div>
       </outline-step-view>
 
-      <outline-step-view id="verifyEmail">
-        <span slot="step-title">[[localize('oauth-activate-account')]]</span>
-        <span slot="step-description">[[localize('oauth-verify')]]</span>
-        <paper-card class="card">
+      <outline-step-view
+        id="verifyEmail"
+        ?hidden=${this.currentPage !== 'verifyEmail'}
+      >
+        <span slot="step-title"
+          >${this.localize('oauth-activate-account')}</span
+        >
+        <span slot="step-description">${this.localize('oauth-verify')}</span>
+        <div class="card">
           <div class="container">
             <img class="mirror" src="images/do_oauth_email.svg" />
-            <p>[[localize('oauth-verify-tag')]]</p>
+            <p>${this.localize('oauth-verify-tag')}</p>
           </div>
-          <paper-button on-tap="_cancelTapped"
-            >[[localize('oauth-sign-out')]]</paper-button
+          <mwc-button outlined fullwidth @click=${this.cancelTapped}
+            >${this.localize('oauth-sign-out')}</mwc-button
           >
-        </paper-card>
+        </div>
       </outline-step-view>
 
-      <outline-step-view id="enterBilling">
-        <span slot="step-title">[[localize('oauth-activate-account')]]</span>
-        <span slot="step-description">[[localize('oauth-billing')]]</span>
-        <paper-card class="card">
+      <outline-step-view
+        id="enterBilling"
+        ?hidden=${this.currentPage !== 'enterBilling'}
+      >
+        <span slot="step-title"
+          >${this.localize('oauth-activate-account')}</span
+        >
+        <span slot="step-description">${this.localize('oauth-billing')}</span>
+        <div class="card">
           <div class="container">
             <img class="mirror" src="images/do_oauth_billing.svg" />
-            <p>[[localize('oauth-billing-tag')]]</p>
+            <p>${this.localize('oauth-billing-tag')}</p>
           </div>
-          <paper-button on-tap="_cancelTapped"
-            >[[localize('oauth-sign-out')]]</paper-button
+          <mwc-button outlined fullwidth @click=${this.cancelTapped}
+            >${this.localize('oauth-sign-out')}</mwc-button
           >
-        </paper-card>
+        </div>
       </outline-step-view>
 
-      <outline-step-view id="accountActive">
-        <span slot="step-title">[[localize('oauth-activate-account')]]</span>
-        <span slot="step-description"
-          >[[localize('oauth-account-active')]]</span
+      <outline-step-view
+        id="accountActive"
+        ?hidden=${this.currentPage !== 'accountActive'}
+      >
+        <span slot="step-title"
+          >${this.localize('oauth-activate-account')}</span
         >
-        <paper-card class="card">
+        <span slot="step-description"
+          >${this.localize('oauth-account-active')}</span
+        >
+        <div class="card">
           <div class="container">
             <img class="mirror" src="images/do_oauth_done.svg" />
-            <p>[[localize('oauth-account-active-tag')]]</p>
+            <p>${this.localize('oauth-account-active-tag')}</p>
           </div>
-          <paper-button disabled=""
-            >[[localize('oauth-sign-out')]]</paper-button
+          <mwc-button outlined fullwidth disabled
+            >${this.localize('oauth-sign-out')}</mwc-button
           >
-        </paper-card>
+        </div>
       </outline-step-view>
-    </iron-pages>
-  `,
+    `;
+  }
 
-  is: 'outline-do-oauth-step',
-
-  properties: {
-    currentPage: {
-      type: String,
-      value: 'connectAccount',
-    },
-    cancelButtonText: {
-      type: String,
-      value: 'Cancel',
-    },
-    localize: {
-      type: Function,
-    },
-    onCancel: Function,
-  },
-
-  _cancelTapped() {
+  private cancelTapped() {
     if (this.onCancel) {
       this.onCancel();
     }
-  },
+  }
 
   showEmailVerification() {
     this.currentPage = 'verifyEmail';
-  },
+  }
 
   showBilling() {
     this.currentPage = 'enterBilling';
-  },
+  }
 
   showAccountActive() {
     this.currentPage = 'accountActive';
-  },
+  }
 
   showConnectAccount() {
     this.currentPage = 'connectAccount';
-  },
-});
+  }
+}

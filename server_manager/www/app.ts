@@ -28,6 +28,7 @@ import {parseManualServerConfig} from './management_urls';
 import type {AppRoot, ServerListEntry} from './ui_components/app-root';
 import {FeedbackDetail} from './ui_components/outline-feedback-dialog';
 import type {ServerView} from './ui_components/outline-server-view';
+import type {OutlineValidatedInput} from './ui_components/outline-validated-input';
 import * as digitalocean_api from '../cloud/digitalocean_api';
 import {HttpError} from '../cloud/gcp_api';
 import {redactManagerUrl} from '../electron/util';
@@ -1397,7 +1398,7 @@ export class App {
 
   private async setHostnameForAccessKeys(
     hostname: string,
-    serverSettings: polymer.Base
+    serverSettings: OutlineValidatedInput
   ) {
     this.appRoot.showNotification(this.appRoot.localize('saving'));
     try {
@@ -1420,7 +1421,7 @@ export class App {
 
   private async setPortForNewAccessKeys(
     port: number,
-    serverSettings: polymer.Base
+    serverSettings: OutlineValidatedInput
   ) {
     this.appRoot.showNotification(this.appRoot.localize('saving'));
     try {
@@ -1575,7 +1576,7 @@ export class App {
     try {
       await this.selectedServer.setMetricsEnabled(metricsEnabled);
       this.appRoot.showNotification(this.appRoot.localize('saved'));
-      // Change metricsEnabled property on polymer element to update display.
+      // Change metricsEnabled property on the server view to update display.
       serverView.metricsEnabled = metricsEnabled;
     } catch (error) {
       console.error(`Failed to set metrics enabled: ${error}`);
@@ -1597,8 +1598,7 @@ export class App {
       this.appRoot.showError(this.appRoot.localize('error-server-rename'));
       const oldName = this.selectedServer.getName();
       view.serverName = oldName;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (view.$.serverSettings as any).serverName = oldName;
+      view.resetServerNameSetting(oldName);
     }
   }
 
@@ -1625,7 +1625,7 @@ export class App {
     languageDir: 'rtl' | 'ltr'
   ) {
     try {
-      await this.appRoot.setLanguage(languageCode, languageDir);
+      await this.appRoot.setLanguage(languageCode);
       document.documentElement.setAttribute('dir', languageDir);
       window.localStorage.setItem('overrideLanguage', languageCode);
     } catch {

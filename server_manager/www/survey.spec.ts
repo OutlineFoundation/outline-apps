@@ -14,7 +14,7 @@
 
 import {InMemoryStorage} from '@outline/infrastructure/memory_storage';
 
-import {OutlineSurveys} from './survey';
+import {OutlineSurveys, SurveyView} from './survey';
 
 describe('Surveys', () => {
   it('presents data limits surveys with the correct arguments', async () => {
@@ -87,10 +87,9 @@ describe('Surveys', () => {
   });
 });
 
-class FakeSurveyDialog implements polymer.Base {
+class FakeSurveyDialog implements SurveyView {
   title: string;
   surveyLink: string;
-  is: 'fake-survey-dialog';
   localize(messageId: string) {
     return messageId;
   }

@@ -13,515 +13,586 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/polymer/polymer-legacy';
 
-import '@polymer/paper-button/paper-button';
-import '@polymer/paper-checkbox/paper-checkbox';
-import '@polymer/paper-dropdown-menu/paper-dropdown-menu';
-import '@polymer/paper-input/paper-input';
-import './cloud-install-styles';
-import './outline-server-settings-styles';
-import './outline-iconset';
+import '@material/mwc-checkbox';
+import '@material/mwc-icon';
+import '@material/mwc-list/mwc-list-item';
+import '@material/mwc-select';
+import '@material/mwc-textfield';
+import './if_messages';
 import './outline-validated-input';
-import {Polymer} from '@polymer/polymer/lib/legacy/polymer-fn';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
 
-import {getCloudName, getCloudIcon} from './cloud-assets';
-import {formatBytesParts} from '../data_formatting';
+import type {Checkbox} from '@material/mwc-checkbox';
+import type {Select} from '@material/mwc-select';
+import type {TextField} from '@material/mwc-textfield';
+
+import {css, html, LitElement, nothing} from 'lit';
+import {customElement, property, query} from 'lit/decorators.js';
+import {unsafeHTML} from 'lit/directives/unsafe-html.js';
+
+import {DisplayCloudId, getCloudName, getCloudIcon} from './cloud-assets';
+import {COMMON_STYLES} from './cloud-install-styles';
+import {restrictInputCharacters} from './input_filter';
+import {SERVER_SETTINGS_INPUT_STYLES} from './outline-server-settings-styles';
+import type {CloudLocation} from '../../model/location';
+import {DisplayDataAmount, formatBytesParts} from '../data_formatting';
+import type {Localizer} from '../localization';
 import {getShortName} from '../location_formatting';
 
-export interface OutlineServerSettings extends Element {
-  setServerName(name: string): void;
-}
+const DATA_COLLECTION_OPEN_LINK =
+  '<a href=https://getoutline.org/policies/data-collection>';
 
-Polymer({
-  _template: html`
-    <style include="cloud-install-styles"></style>
-    <style include="outline-server-settings-styles"></style>
-    <style>
-      .content {
-        flex-grow: 1;
-      }
-      .setting {
-        padding: 24px;
-        align-items: flex-start;
-      }
-      .setting:not(:first-child) {
-        margin-top: 8px;
-      }
-      .setting-icon,
-      img.setting-icon {
-        margin-right: 24px;
-        color: #fff;
-        opacity: 0.87;
-        filter: grayscale(100%);
-      }
-      .setting > div {
-        width: 100%;
-      }
-      .setting h3 {
-        margin: 0 0 16px 0;
-        padding: 0;
-        color: #fff;
-        font-size: 16px;
-        width: 100%;
-      }
-      .setting p {
-        margin-bottom: 12px;
-        width: 60%;
-        color: var(--medium-gray);
-      }
-      #experiments p {
-        width: 80%;
-      }
-      #experiments .sub-section p {
-        width: 100%;
-      }
-      .sub-section {
-        background: var(--border-color);
-        padding: 16px;
-        margin: 24px 0;
-        display: flex;
-        align-items: center;
-        border-radius: 2px;
-      }
-      .sub-section iron-icon {
-        margin-right: 16px;
-      }
-      .selection-container {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-      }
-      .selection-container > .content {
-        flex: 4;
-      }
-      .selection-container > paper-dropdown-menu {
-        flex: 1;
-      }
-      .data-limits-input {
-        display: flex;
-        align-items: center;
-      }
-      .data-limits-input paper-input:not([readonly]) {
-        width: auto;
-        --paper-input-container: {
-          width: 120px;
+/**
+ * Displays and edits the settings of a server. Fires `ServerRenameRequested`,
+ * `SetDefaultDataLimitRequested`, `RemoveDefaultDataLimitRequested`, `EnableMetricsRequested`,
+ * `DisableMetricsRequested`, `ChangePortForNewAccessKeysRequested` and
+ * `ChangeHostnameForAccessKeysRequested` when the user changes a setting, and
+ * `DefaultDataLimitEnabledChanged` when they turn the default data limit on or off.
+ */
+@customElement('outline-server-settings')
+export class OutlineServerSettings extends LitElement {
+  @property({type: String}) serverName: string;
+  @property({type: Boolean}) metricsEnabled = false;
+  @property({type: String}) metricsId: string = null;
+  @property({type: String}) serverHostname: string = null;
+  @property({type: String}) serverManagementApiUrl: string = null;
+  @property({type: Number}) serverPortForNewAccessKeys: number = null;
+  @property({type: String}) serverVersion: string = null;
+  @property({type: Boolean}) isAccessKeyPortEditable = false;
+  @property({type: Boolean}) isDefaultDataLimitEnabled = false;
+  @property({attribute: false}) defaultDataLimit: DisplayDataAmount = null;
+  /** Whether the server supports default data limits. */
+  @property({type: Boolean}) supportsDefaultDataLimit = false;
+  @property({type: Boolean}) showFeatureMetricsDisclaimer = false;
+  @property({type: Boolean}) isHostnameEditable = true;
+  @property({attribute: false}) serverCreationDate = new Date(0);
+  @property({attribute: false}) cloudLocation: CloudLocation = null;
+  @property({type: String}) cloudId: DisplayCloudId = null;
+  @property({type: String}) serverMonthlyCost: string = null;
+  @property({type: String}) serverMonthlyTransferLimit: string = null;
+  @property({type: String}) language = 'en';
+  @property({attribute: false}) localize: Localizer;
+  @property({type: Boolean}) shouldShowExperiments = false;
+
+  @query('#serverNameInput') private serverNameInput: TextField;
+  @query('#defaultDataLimitInput') private defaultDataLimitInput: TextField;
+  @query('#defaultDataLimitUnits') private defaultDataLimitUnits: Select;
+
+  private initialName: string;
+
+  static get styles() {
+    return [
+      COMMON_STYLES,
+      SERVER_SETTINGS_INPUT_STYLES,
+      css`
+        .content {
+          flex-grow: 1;
         }
-      }
-      .data-limits-disclaimer {
-        margin: 0 0 8px 0;
-      }
-      .data-limits-disclaimer p {
-        width: 100%;
-      }
-      .detail {
-        margin-top: 0px;
-        font-size: 12px;
-      }
-      .management-api-documentation-link {
-        align-items: center;
-        color: var(--primary-green);
-        display: flex;
-        gap: 0.25rem;
-        margin-bottom: 1rem;
-        margin-top: -1rem;
-      }
-      paper-input:not([readonly]) {
-        width: 60%;
-      }
-      paper-dropdown-menu {
-        border: 1px solid var(--medium-gray);
-        border-radius: 4px;
-        max-width: 150px;
-        --paper-input-container: {
-          padding: 0 4px;
-          text-align: center;
+        .setting {
+          padding: 24px;
+          align-items: flex-start;
         }
-        --paper-input-container-input: {
+        .setting:not(:first-child) {
+          margin-top: 8px;
+        }
+        .setting-icon,
+        img.setting-icon {
+          margin-inline-end: 24px;
+          color: #fff;
+          opacity: 0.87;
+          filter: grayscale(100%);
+        }
+        svg.setting-icon {
+          fill: currentColor;
+          flex-shrink: 0;
+          height: 24px;
+          width: 24px;
+        }
+        .setting > div {
+          width: 100%;
+        }
+        .setting h3 {
+          margin: 0 0 16px 0;
+          padding: 0;
+          color: #fff;
+          font-size: 16px;
+          width: 100%;
+        }
+        .setting p {
+          margin-bottom: 12px;
+          width: 60%;
           color: var(--medium-gray);
-          font-size: 14px;
         }
-        --paper-dropdown-menu-ripple: {
-          display: none;
+        #experiments p {
+          width: 80%;
         }
-        --paper-input-container-underline: {
-          display: none;
+        #experiments .sub-section p {
+          width: 100%;
         }
-        --paper-input-container-underline-focus: {
-          display: none;
+        .sub-section {
+          background: var(--border-color);
+          padding: 16px;
+          margin: 24px 0;
+          display: flex;
+          align-items: center;
+          border-radius: 2px;
         }
-      }
-      .data-limits-input paper-dropdown-menu {
-        border: none;
-        --paper-input-container: {
-          width: 72px;
+        .sub-section mwc-icon {
+          margin-inline-end: 16px;
         }
-      }
-      paper-listbox paper-item {
-        font-size: 14px;
-      }
-      paper-listbox paper-item:hover {
-        cursor: pointer;
-        background-color: #eee;
-      }
-      #data-limits-container .selection-container p {
-        margin: 0 0 24px 0;
-        width: 80%;
-      }
-      #data-limits-container .selection-container span {
-        display: block;
-        margin-top: 6px;
-      }
-      paper-checkbox {
-        /* We want the ink to be the color we're going to, not coming from */
-        --paper-checkbox-checked-color: var(--primary-green);
-        --paper-checkbox-checked-ink-color: var(--dark-gray);
-        --paper-checkbox-unchecked-color: var(--light-gray);
-        --paper-checkbox-unchecked-ink-color: var(--primary-green);
-      }
-      .selection-container paper-checkbox {
-        margin-right: 4px;
-      }
-    </style>
-    <div class="container">
-      <div class="content">
-        <!-- Managed Server information -->
-        <div class="setting card-section" hidden$="[[!cloudId]]">
-          <img class="setting-icon" src="[[_getCloudIcon(cloudId)]]" />
-          <div>
-            <h3>[[_getCloudName(cloudId)]]</h3>
-            <paper-input
-              readonly=""
-              value="[[_getShortName(cloudLocation, localize)]]"
-              label="[[localize('settings-server-location')]]"
-              hidden$="[[!cloudLocation]]"
-              always-float-label=""
-              maxlength="100"
-            ></paper-input>
-            <paper-input
-              readonly=""
-              value="[[serverMonthlyCost]]"
-              label="[[localize('settings-server-cost')]]"
-              hidden$="[[!serverMonthlyCost]]"
-              always-float-label=""
-              maxlength="100"
-            ></paper-input>
-            <paper-input
-              readonly=""
-              value="[[serverMonthlyTransferLimit]]"
-              label="[[localize('settings-transfer-limit')]]"
-              hidden$="[[!serverMonthlyTransferLimit]]"
-              always-float-label=""
-              maxlength="100"
-            ></paper-input>
-          </div>
+        .selection-container {
+          display: flex;
+          justify-content: space-between;
+          align-items: baseline;
+        }
+        .selection-container > .content {
+          flex: 4;
+        }
+        .selection-container > mwc-select {
+          flex: 1;
+          max-width: 150px;
+        }
+        .read-only-setting {
+          margin-bottom: 22px;
+          max-width: 545px;
+        }
+        .read-only-setting .label {
+          color: var(--medium-gray);
+          font-size: 12px;
+          line-height: 20px;
+        }
+        .read-only-setting .value {
+          color: #fff;
+          font-size: 16px;
+          line-height: 24px;
+          overflow-wrap: anywhere;
+        }
+        .data-limits-input {
+          display: flex;
+          align-items: flex-start;
+          gap: 8px;
+        }
+        .data-limits-input mwc-textfield {
+          width: 136px;
+        }
+        .data-limits-input mwc-select {
+          width: 100px;
+        }
+        .data-limits-disclaimer {
+          margin: 0 0 8px 0;
+        }
+        .data-limits-disclaimer p {
+          width: 100%;
+        }
+        .detail {
+          margin-top: 0px;
+          font-size: 12px;
+        }
+        .management-api-documentation-link {
+          align-items: center;
+          color: var(--primary-green);
+          display: flex;
+          gap: 0.25rem;
+          margin-bottom: 1rem;
+          margin-top: -1rem;
+        }
+        #serverNameInput {
+          width: 60%;
+        }
+        mwc-select {
+          --mdc-select-fill-color: transparent;
+          --mdc-select-ink-color: var(--medium-gray);
+          --mdc-select-dropdown-icon-color: var(--medium-gray);
+          --mdc-select-idle-line-color: var(--medium-gray);
+          --mdc-select-hover-line-color: #fff;
+          --mdc-select-outlined-idle-border-color: var(--medium-gray);
+          --mdc-select-outlined-hover-border-color: #fff;
+          --mdc-typography-subtitle1-font-size: 14px;
+        }
+        #data-limits-container .selection-container p {
+          margin: 0 0 24px 0;
+          width: 80%;
+        }
+        mwc-checkbox {
+          --mdc-theme-secondary: var(--primary-green);
+          --mdc-checkbox-unchecked-color: var(--light-gray);
+        }
+        .selection-container.metrics {
+          align-items: center;
+          justify-content: flex-start;
+        }
+        .selection-container.metrics mwc-checkbox {
+          margin-block: -11px;
+          margin-inline: -11px -7px;
+        }
+        .selection-container.metrics h3 {
+          margin: 0;
+        }
+      `,
+    ];
+  }
+
+  render() {
+    return html`
+      <div class="container">
+        <div class="content">
+          ${this.cloudId ? this.renderCloudSection() : nothing}
+          ${this.renderServerInfoSection()}
+          ${this.supportsDefaultDataLimit
+            ? this.renderDataLimitsSection()
+            : nothing}
+          ${this.shouldShowExperiments
+            ? this.renderExperimentsSection()
+            : nothing}
+          ${this.renderMetricsSection()}
         </div>
-        <div class="setting card-section">
-          <iron-icon
-            class="setting-icon"
-            icon="outline-iconset:outline"
-          ></iron-icon>
-          <div>
-            <h3>[[localize('settings-server-info')]]</h3>
-            <!-- TODO: consider making this an outline-validated-input -->
-            <paper-input
-              id="serverNameInput"
-              class="server-name"
-              value="{{serverName}}"
-              label="[[localize('settings-server-name')]]"
-              always-float-label=""
-              maxlength="100"
-              on-keydown="_handleNameInputKeyDown"
-              on-blur="_handleNameInputBlur"
-            ></paper-input>
-            <p class="detail">[[localize('settings-server-rename')]]</p>
-            <outline-validated-input
-              editable="[[isAccessKeyPortEditable]]"
-              visible="[[serverPortForNewAccessKeys]]"
-              label="[[localize('settings-access-key-port')]]"
-              allowed-pattern="[0-9]{1,5}"
-              max-length="5"
-              value="[[serverPortForNewAccessKeys]]"
-              client-side-validator="[[_validatePort]]"
-              event="ChangePortForNewAccessKeysRequested"
-              localize="[[localize]]"
-            ></outline-validated-input>
-            <outline-validated-input
-              editable="[[isHostnameEditable]]"
-              visible="[[serverHostname]]"
-              label="[[localize('settings-server-hostname')]]"
-              max-length="253"
-              value="[[serverHostname]]"
-              event="ChangeHostnameForAccessKeysRequested"
-              localize="[[localize]]"
-            ></outline-validated-input>
-            <paper-input
-              readonly=""
-              value="[[serverManagementApiUrl]]"
-              label="[[localize('settings-server-api-url')]]"
-              hidden$="[[!serverManagementApiUrl]]"
-              always-float-label=""
-              maxlength="100"
-            ></paper-input>
-            <if-messages
-              message-ids="management-api-documentation"
-              localize="[[localize]]"
+      </div>
+    `;
+  }
+
+  /** Renders a setting that can't be changed, unless it has no value. */
+  private renderReadOnlySetting(labelMessageId: string, value: string) {
+    if (!value) {
+      return nothing;
+    }
+    return html`
+      <div class="read-only-setting">
+        <div class="label">${this.localize(labelMessageId)}</div>
+        <div class="value">${value}</div>
+      </div>
+    `;
+  }
+
+  /** Managed server information */
+  private renderCloudSection() {
+    return html`
+      <div class="setting card-section">
+        <img class="setting-icon" src=${getCloudIcon(this.cloudId)} />
+        <div>
+          <h3>${getCloudName(this.cloudId)}</h3>
+          ${this.renderReadOnlySetting(
+            'settings-server-location',
+            getShortName(this.cloudLocation, this.localize)
+          )}
+          ${this.renderReadOnlySetting(
+            'settings-server-cost',
+            this.serverMonthlyCost
+          )}
+          ${this.renderReadOnlySetting(
+            'settings-transfer-limit',
+            this.serverMonthlyTransferLimit
+          )}
+        </div>
+      </div>
+    `;
+  }
+
+  private renderServerInfoSection() {
+    return html`
+      <div class="setting card-section">
+        <svg class="setting-icon" viewBox="0 0 24 24">
+          <polygon
+            points="11.7,5.5 15.6,7.8 15.6,14.1 11.7,16.4 11.7,18.8 11.7,21 19.6,16.4 19.6,5.5 11.7,1 11.7,3.4"
+          />
+          <polygon
+            points="8.9,17.2 4.1,14.4 4.1,7.5 8.9,4.7 8.9,5.8 5.1,8.1 5.1,13.9 8.9,16.1"
+          />
+          <polygon
+            points="8.9,21.7 0.2,16.7 0.2,5.2 8.9,0.1 8.9,1.3 1.1,5.8 1.2,16.2 8.9,20.6"
+          />
+        </svg>
+        <div>
+          <h3>${this.localize('settings-server-info')}</h3>
+          <!-- TODO: consider making this an outline-validated-input -->
+          <mwc-textfield
+            id="serverNameInput"
+            class="server-name"
+            .value=${this.serverName ?? ''}
+            label=${this.localize('settings-server-name')}
+            maxLength="100"
+            @input=${this.handleNameInput}
+            @keydown=${this.handleNameInputKeyDown}
+            @blur=${this.handleNameInputBlur}
+          ></mwc-textfield>
+          <p class="detail">${this.localize('settings-server-rename')}</p>
+          <outline-validated-input
+            .editable=${this.isAccessKeyPortEditable}
+            .visible=${Boolean(this.serverPortForNewAccessKeys)}
+            .label=${this.localize('settings-access-key-port')}
+            allowedPattern="[0-9]"
+            maxLength="5"
+            .value=${this.serverPortForNewAccessKeys}
+            .clientSideValidator=${this.validatePort}
+            event="ChangePortForNewAccessKeysRequested"
+            .localize=${this.localize}
+          ></outline-validated-input>
+          <outline-validated-input
+            .editable=${this.isHostnameEditable}
+            .visible=${Boolean(this.serverHostname)}
+            .label=${this.localize('settings-server-hostname')}
+            maxLength="253"
+            .value=${this.serverHostname}
+            event="ChangeHostnameForAccessKeysRequested"
+            .localize=${this.localize}
+          ></outline-validated-input>
+          ${this.renderReadOnlySetting(
+            'settings-server-api-url',
+            this.serverManagementApiUrl
+          )}
+          <if-messages
+            message-ids="management-api-documentation"
+            .localize=${this.localize}
+          >
+            <a
+              class="management-api-documentation-link"
+              href="https://github.com/OutlineFoundation/outline-server/tree/master/src/shadowbox#access-keys-management-api"
             >
-              <a
-                class="management-api-documentation-link"
-                href="https://github.com/OutlineFoundation/outline-server/tree/master/src/shadowbox#access-keys-management-api"
+              <span>${this.localize('management-api-documentation')}</span>
+              <mwc-icon>open_in_new</mwc-icon>
+            </a>
+          </if-messages>
+          ${this.renderReadOnlySetting(
+            'settings-server-creation',
+            this.formatDate(this.serverCreationDate)
+          )}
+          ${this.renderReadOnlySetting('settings-server-id', this.metricsId)}
+          ${this.renderReadOnlySetting(
+            'settings-server-version',
+            this.serverVersion
+          )}
+        </div>
+      </div>
+    `;
+  }
+
+  private renderDataLimitsSection() {
+    return html`
+      <div class="setting card-section">
+        <mwc-icon class="setting-icon">perm_data_setting</mwc-icon>
+        <div id="data-limits-container">
+          <div class="selection-container">
+            <div class="content">
+              <h3>${this.localize('data-limits')}</h3>
+              <p>${this.localize('data-limits-description')}</p>
+            </div>
+            <mwc-select
+              outlined
+              fixedMenuPosition
+              .value=${this.isDefaultDataLimitEnabled ? 'enabled' : 'disabled'}
+              @selected=${this.defaultDataLimitEnabledChanged}
+            >
+              <mwc-list-item value="enabled"
+                >${this.localize('enabled')}</mwc-list-item
               >
-                <span>[[localize('management-api-documentation')]]</span>
-                <iron-icon icon="open-in-new" />
-              </a>
-            </if-messages>
-            <paper-input
-              readonly=""
-              value="[[_formatDate(language, serverCreationDate)]]"
-              label="[[localize('settings-server-creation')]]"
-              hidden$="[[!_formatDate(language, serverCreationDate)]]"
-              always-float-label=""
-              maxlength="100"
-            ></paper-input>
-            <paper-input
-              readonly=""
-              value="[[metricsId]]"
-              label="[[localize('settings-server-id')]]"
-              hidden$="[[!metricsId]]"
-              always-float-label=""
-              maxlength="100"
-            ></paper-input>
-            <paper-input
-              readonly=""
-              value="[[serverVersion]]"
-              label="[[localize('settings-server-version')]]"
-              hidden$="[[!serverVersion]]"
-              always-float-label=""
-              maxlength="100"
-            ></paper-input>
+              <mwc-list-item value="disabled"
+                >${this.localize('disabled')}</mwc-list-item
+              >
+            </mwc-select>
           </div>
-        </div>
-        <!-- Data limits -->
-        <div
-          class="setting card-section"
-          hidden$="[[!supportsDefaultDataLimit]]"
-        >
-          <iron-icon
-            class="setting-icon"
-            icon="icons:perm-data-setting"
-          ></iron-icon>
-          <div id="data-limits-container">
-            <div class="selection-container">
-              <div class="content">
-                <h3>[[localize('data-limits')]]</h3>
-                <p>[[localize('data-limits-description')]]</p>
-              </div>
-              <!-- NOTE: The dropdown is not automatically sized to the button's width:
-                           https://github.com/PolymerElements/paper-dropdown-menu/issues/229 -->
-              <paper-dropdown-menu no-label-float="" horizontal-align="left">
-                <paper-listbox
-                  slot="dropdown-content"
-                  selected="{{_computeDataLimitsEnabledName(isDefaultDataLimitEnabled)}}"
-                  attr-for-selected="name"
-                  on-selected-changed="_defaultDataLimitEnabledChanged"
-                >
-                  <paper-item name="enabled"
-                    >[[localize('enabled')]]</paper-item
-                  >
-                  <paper-item name="disabled"
-                    >[[localize('disabled')]]</paper-item
-                  >
-                </paper-listbox>
-              </paper-dropdown-menu>
-            </div>
-            <div
-              class="sub-section data-limits-disclaimer"
-              hidden$="[[!showFeatureMetricsDisclaimer]]"
+          <div
+            class="sub-section data-limits-disclaimer"
+            ?hidden=${!this.showFeatureMetricsDisclaimer}
+          >
+            <mwc-icon>error_outline</mwc-icon>
+            <p>
+              ${unsafeHTML(
+                this.localize(
+                  'data-limits-disclaimer',
+                  'openLink',
+                  DATA_COLLECTION_OPEN_LINK,
+                  'closeLink',
+                  '</a>'
+                )
+              )}
+            </p>
+          </div>
+          <div
+            class="data-limits-input"
+            ?hidden=${!this.isDefaultDataLimitEnabled}
+          >
+            <mwc-textfield
+              id="defaultDataLimitInput"
+              .value=${String(this.defaultDataLimit?.value ?? '')}
+              label=${this.localize('data-limit-per-key')}
+              required
+              autoValidate
+              maxLength="9"
+              @beforeinput=${restrictInputCharacters(/[0-9]/)}
+              @keydown=${this.handleDefaultDataLimitInputKeyDown}
+              @blur=${this.requestSetDefaultDataLimit}
+            ></mwc-textfield>
+            <mwc-select
+              id="defaultDataLimitUnits"
+              fixedMenuPosition
+              .value=${this.defaultDataLimit?.unit ?? 'GB'}
+              @selected=${this.defaultDataLimitUnitChanged}
             >
-              <iron-icon icon="icons:error-outline"></iron-icon>
-              <p
-                inner-h-t-m-l="[[localize('data-limits-disclaimer', 'openLink', '<a href=https://getoutline.org/policies/data-collection>', 'closeLink', '</a>')]]"
-              ></p>
-            </div>
-            <div
-              class="data-limits-input"
-              hidden$="[[!isDefaultDataLimitEnabled]]"
-            >
-              <paper-input
-                id="defaultDataLimitInput"
-                value="[[defaultDataLimit.value]]"
-                label="[[localize('data-limit-per-key')]]"
-                always-float-label=""
-                allowed-pattern="[0-9]+"
-                required=""
-                auto-validate=""
-                maxlength="9"
-                on-keydown="_handleDefaultDataLimitInputKeyDown"
-                on-blur="_requestSetDefaultDataLimit"
-              ></paper-input>
-              <paper-dropdown-menu no-label-float="">
-                <paper-listbox
-                  id="defaultDataLimitUnits"
-                  slot="dropdown-content"
-                  selected="[[defaultDataLimit.unit]]"
-                  attr-for-selected="name"
-                  on-selected-changed="_requestSetDefaultDataLimit"
-                >
-                  <paper-item name="MB"
-                    >[[_getInternationalizedUnit(1000000,
-                    language)]]</paper-item
-                  >
-                  <paper-item name="GB"
-                    >[[_getInternationalizedUnit(1000000000,
-                    language)]]</paper-item
-                  >
-                </paper-listbox>
-              </paper-dropdown-menu>
-            </div>
-          </div>
-        </div>
-        <!-- Experiments -->
-        <div
-          id="experiments"
-          class="setting card-section"
-          hidden$="[[!shouldShowExperiments]]"
-        >
-          <iron-icon class="setting-icon" icon="icons:build"></iron-icon>
-          <div>
-            <h3>[[localize('experiments')]]</h3>
-            <p>[[localize('experiments-description')]]</p>
-            <div class="sub-section">
-              <iron-icon icon="icons:error-outline"></iron-icon>
-              <p
-                inner-h-t-m-l="[[localize('experiments-disclaimer', 'openLink', '<a href=https://getoutline.org/policies/data-collection>', 'closeLink', '</a>')]]"
-              ></p>
-            </div>
-          </div>
-        </div>
-        <!-- Metrics controls -->
-        <div class="setting card-section">
-          <iron-icon
-            class="setting-icon"
-            icon="editor:insert-chart"
-          ></iron-icon>
-          <div>
-            <div class="selection-container">
-              <paper-checkbox
-                checked="{{metricsEnabled}}"
-                on-change="_metricsEnabledChanged"
-              ></paper-checkbox>
-              <h3>[[localize('settings-metrics-header')]]</h3>
-            </div>
-            <p
-              inner-h-t-m-l="[[localize('metrics-description', 'openLink', '<a href=https://getoutline.org/policies/data-collection>', 'closeLink', '</a>')]]"
-            ></p>
+              <mwc-list-item value="MB"
+                >${this.getInternationalizedUnit(1000000)}</mwc-list-item
+              >
+              <mwc-list-item value="GB"
+                >${this.getInternationalizedUnit(1000000000)}</mwc-list-item
+              >
+            </mwc-select>
           </div>
         </div>
       </div>
-    </div>
-  `,
+    `;
+  }
 
-  is: 'outline-server-settings',
+  private renderExperimentsSection() {
+    return html`
+      <div id="experiments" class="setting card-section">
+        <mwc-icon class="setting-icon">build</mwc-icon>
+        <div>
+          <h3>${this.localize('experiments')}</h3>
+          <p>${this.localize('experiments-description')}</p>
+          <div class="sub-section">
+            <mwc-icon>error_outline</mwc-icon>
+            <p>
+              ${unsafeHTML(
+                this.localize(
+                  'experiments-disclaimer',
+                  'openLink',
+                  DATA_COLLECTION_OPEN_LINK,
+                  'closeLink',
+                  '</a>'
+                )
+              )}
+            </p>
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
-  properties: {
-    serverName: String,
-    metricsEnabled: Boolean,
-    // Initialize to null so we can use the hidden attribute, which does not work well with
-    // undefined values.
-    metricsId: {type: String, value: null},
-    serverHostname: {type: String, value: null},
-    serverManagementApiUrl: {type: String, value: null},
-    serverPortForNewAccessKeys: {type: Number, value: null},
-    serverVersion: {type: String, value: null},
-    isAccessKeyPortEditable: {type: Boolean, value: false},
-    isDefaultDataLimitEnabled: {type: Boolean, notify: true},
-    defaultDataLimit: {type: Object, value: null}, // type: app.DisplayDataAmount
-    supportsDefaultDataLimit: {type: Boolean, value: false}, // Whether the server supports default data limits.
-    showFeatureMetricsDisclaimer: {type: Boolean, value: false},
-    isHostnameEditable: {type: Boolean, value: true},
-    serverCreationDate: {type: Date, value: '1970-01-01T00:00:00.000Z'},
-    cloudLocation: {type: Object, value: null},
-    cloudId: {type: String, value: null},
-    serverMonthlyCost: {type: String, value: null},
-    serverMonthlyTransferLimit: {type: String, value: null},
-    language: {type: String, value: 'en'},
-    localize: {type: Function},
-    shouldShowExperiments: {type: Boolean, value: false},
-  },
+  /** Metrics controls */
+  private renderMetricsSection() {
+    return html`
+      <div class="setting card-section">
+        <mwc-icon class="setting-icon">insert_chart</mwc-icon>
+        <div>
+          <div class="selection-container metrics">
+            <mwc-checkbox
+              .checked=${this.metricsEnabled}
+              @change=${this.metricsEnabledChanged}
+            ></mwc-checkbox>
+            <h3>${this.localize('settings-metrics-header')}</h3>
+          </div>
+          <p>
+            ${unsafeHTML(
+              this.localize(
+                'metrics-description',
+                'openLink',
+                DATA_COLLECTION_OPEN_LINK,
+                'closeLink',
+                '</a>'
+              )
+            )}
+          </p>
+        </div>
+      </div>
+    `;
+  }
 
+  private fire(eventName: string, detail?: object) {
+    this.dispatchEvent(
+      new CustomEvent(eventName, {bubbles: true, composed: true, detail})
+    );
+  }
+
+  /** Sets the name to go back to if the user cancels renaming the server. */
   setServerName(name: string) {
     this.initialName = name;
-    this.name = name;
-  },
+  }
 
-  _handleNameInputKeyDown(event: KeyboardEvent) {
+  private handleNameInput() {
+    this.serverName = this.serverNameInput.value;
+  }
+
+  private handleNameInputKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       this.serverName = this.initialName;
-      this.$.serverNameInput.blur();
+      this.serverNameInput.value = this.initialName;
+      this.serverNameInput.blur();
     } else if (event.key === 'Enter') {
-      this.$.serverNameInput.blur();
+      this.serverNameInput.blur();
     }
-  },
+  }
 
-  _handleNameInputBlur(_event: FocusEvent) {
+  private handleNameInputBlur() {
     const newName = this.serverName;
     if (!newName) {
       this.serverName = this.initialName;
+      this.serverNameInput.value = this.initialName;
       return;
     }
     // Fire signal if name has changed.
     if (newName !== this.initialName) {
       this.fire('ServerRenameRequested', {newName});
     }
-  },
+  }
 
-  _metricsEnabledChanged() {
-    const metricsSignal = this.metricsEnabled
-      ? 'EnableMetricsRequested'
-      : 'DisableMetricsRequested';
-    this.fire(metricsSignal);
-  },
+  private metricsEnabledChanged(event: Event) {
+    this.metricsEnabled = (event.target as Checkbox).checked;
+    this.fire(
+      this.metricsEnabled ? 'EnableMetricsRequested' : 'DisableMetricsRequested'
+    );
+  }
 
-  _defaultDataLimitEnabledChanged(e: CustomEvent) {
-    if (e.detail?.value === undefined) {
+  private defaultDataLimitEnabledChanged(event: Event) {
+    const value = (event.target as Select).value;
+    if (!value) {
       return;
     }
-    const enableDataLimit = e.detail.value === 'enabled';
+    const enableDataLimit = value === 'enabled';
+    // The event is also fired when the selected item is set from the property.
     if (this.isDefaultDataLimitEnabled === enableDataLimit) {
       return;
     }
     this.isDefaultDataLimitEnabled = enableDataLimit;
+    // Not composed: this is only meant for the element that owns this one.
+    this.dispatchEvent(
+      new CustomEvent('DefaultDataLimitEnabledChanged', {
+        detail: {value: enableDataLimit},
+      })
+    );
     if (enableDataLimit) {
-      this._requestSetDefaultDataLimit();
+      this.requestSetDefaultDataLimit();
     } else {
       this.fire('RemoveDefaultDataLimitRequested');
     }
-  },
+  }
 
-  _handleDefaultDataLimitInputKeyDown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      this.$.defaultDataLimitInput.value = this.defaultDataLimit.value;
-      this.$.defaultDataLimitInput.blur();
-    } else if (event.key === 'Enter') {
-      this.$.defaultDataLimitInput.blur();
-    }
-  },
-
-  _requestSetDefaultDataLimit() {
-    if (this.$.defaultDataLimitInput.invalid) {
+  private defaultDataLimitUnitChanged() {
+    // The event is also fired when the selected item is set from the property.
+    if (this.defaultDataLimitUnits.value === this.defaultDataLimit?.unit) {
       return;
     }
-    const value = Number(this.$.defaultDataLimitInput.value);
-    const unit = this.$.defaultDataLimitUnits.selected;
+    this.requestSetDefaultDataLimit();
+  }
+
+  private handleDefaultDataLimitInputKeyDown(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      this.defaultDataLimitInput.value = String(
+        this.defaultDataLimit?.value ?? ''
+      );
+      this.defaultDataLimitInput.blur();
+    } else if (event.key === 'Enter') {
+      this.defaultDataLimitInput.blur();
+    }
+  }
+
+  private requestSetDefaultDataLimit() {
+    if (!this.defaultDataLimitInput.checkValidity()) {
+      return;
+    }
+    const value = Number(this.defaultDataLimitInput.value);
+    const unit = this.defaultDataLimitUnits.value;
     this.fire('SetDefaultDataLimitRequested', {limit: {value, unit}});
-  },
+  }
 
-  _computeDataLimitsEnabledName(isDefaultDataLimitEnabled: boolean) {
-    return isDefaultDataLimitEnabled ? 'enabled' : 'disabled';
-  },
-
-  _validatePort(value: string) {
+  private readonly validatePort = (value: string) => {
     const port = Number(value);
     const valid =
       !Number.isNaN(port) &&
@@ -529,21 +600,17 @@ Polymer({
       port <= 65535 &&
       Number.isInteger(port);
     return valid ? '' : this.localize('error-keys-port-bad-input');
-  },
+  };
 
-  _getShortName: getShortName,
-  _getCloudIcon: getCloudIcon,
-  _getCloudName: getCloudName,
+  private getInternationalizedUnit(bytesAmount: number) {
+    return formatBytesParts(bytesAmount, this.language).unit;
+  }
 
-  _getInternationalizedUnit(bytesAmount: number, language: string) {
-    return formatBytesParts(bytesAmount, language).unit;
-  },
-
-  _formatDate(language: string, date: Date) {
-    return date.toLocaleString(language, {
+  private formatDate(date: Date) {
+    return date?.toLocaleString(this.language, {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
     });
-  },
-});
+  }
+}

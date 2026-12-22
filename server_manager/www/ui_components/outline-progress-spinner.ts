@@ -13,25 +13,19 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/polymer/polymer-legacy';
 
-import {Polymer} from '@polymer/polymer/lib/legacy/polymer-fn';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
+import {css, html, LitElement} from 'lit';
+import {customElement} from 'lit/decorators.js';
 
-// This is similar to the client's, except this spins endlessly and does not
-// support different connection states.
-Polymer({
-  _template: html`
-    <style>
-      @-webkit-keyframes rotating {
+@customElement('outline-progress-spinner')
+export class OutlineProgressSpinner extends LitElement {
+  static get styles() {
+    return css`
+      @keyframes rotating {
         from {
-          -webkit-transform: rotate(0deg);
-          -o-transform: rotate(0deg);
           transform: rotate(0deg);
         }
         to {
-          -webkit-transform: rotate(360deg);
-          -o-transform: rotate(360deg);
           transform: rotate(360deg);
         }
       }
@@ -70,13 +64,16 @@ Polymer({
         animation: rotating 2.2s linear infinite;
         z-index: 1;
       }
-    </style>
-    <div id="container">
-      <img id="lg" src="images/connected_large.png" />
-      <img id="md" src="images/connected_large.png" />
-      <img id="sm" src="images/connected_large.png" />
-    </div>
-  `,
+    `;
+  }
 
-  is: 'outline-progress-spinner',
-});
+  render() {
+    return html`
+      <div id="container">
+        <img id="lg" src="images/connected_large.png" />
+        <img id="md" src="images/connected_large.png" />
+        <img id="sm" src="images/connected_large.png" />
+      </div>
+    `;
+  }
+}

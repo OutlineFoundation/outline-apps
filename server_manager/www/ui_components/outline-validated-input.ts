@@ -13,210 +13,197 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import './cloud-install-styles';
 
-import './outline-server-settings-styles';
-import {Polymer} from '@polymer/polymer/lib/legacy/polymer-fn';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
+import '@material/mwc-button';
+import '@material/mwc-textfield';
 
-// outline-validated-input
-// This is an input, with a cancel and a save button, which performs client-side validation and has
-// an event-based hook for server-side evaluation.
-//
-// Attributes:
-//   * editable: Is this input editable?  Default: false
-//   * visible: Is this input visible?  Default: false
-//   * label: The label for the input.  Default: null
-//   * value: The initial value entered in the input.  SHOULD be a valid value.  Default: null
-//   * allowed-pattern: Regex describing what inputs are allowed.  Users will be prevented from
-//       entering inputs which don't follow the pattern.  Default: ".*"
-//   * max-length: The number of characters allowed in the input.  Default: Number.POSITIVE_INFINITY
-//   * client-side-validator: A function which takes a string and returns either an empty string on
-//       success or an error message on failure.  This function will be called on every keystroke.
-//       Default: () => ""
-//   * event: The name of the event fired when the save button is tapped.  Passes the current input
-//       value as "value" and the Polymer object as "ui".  The handler for this event MUST call
-//       ui.setSavedState() or ui.setErrorState(message) depending on its result. Default: null
-Polymer({
-  _template: html`
-    <style include="cloud-install-styles"></style>
-    <style include="outline-server-settings-styles"></style>
-    <style>
-      #container {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        max-width: 545px;
-      }
+import type {TextField} from '@material/mwc-textfield';
 
-      paper-input {
-        width: 60%;
-      }
+import {css, html, LitElement} from 'lit';
+import {customElement, property, query, state} from 'lit/decorators.js';
 
-      paper-button {
-        height: 36px;
-        min-width: 83px;
-        text-align: center;
-      }
+import {COMMON_STYLES} from './cloud-install-styles';
+import {restrictInputCharacters} from './input_filter';
+import {SERVER_SETTINGS_INPUT_STYLES} from './outline-server-settings-styles';
+import type {Localizer} from '../localization';
 
-      paper-button[disabled] {
-        color: rgba(255, 255, 255, 0.3);
-      }
+/**
+ * A text field for a setting that is validated and saved by the app.
+ *
+ * When the user saves a new value, it fires the event named by `event` with
+ * `{validatedInput, ui}`. The listener must then call `enterSavedState()` or `enterErrorState()`
+ * on `ui`, which is this element.
+ */
+@customElement('outline-validated-input')
+export class OutlineValidatedInput extends LitElement {
+  // Properties affecting the whole element
+  @property({type: Boolean}) editable = false;
+  @property({type: Boolean}) visible = false;
+  // Properties affecting the input
+  @property({type: String}) label: string = null;
+  /** A pattern that matches a single character that the user may enter. */
+  @property({type: String}) allowedPattern = '.';
+  @property({type: Number}) maxLength = -1;
+  @property() value: string | number = null;
+  /**
+   * Returns the error message to display for a value, or the empty string if it is valid.
+   * Server-side validation errors are displayed with `enterErrorState()` instead.
+   */
+  @property({attribute: false}) clientSideValidator: (value: string) => string =
+    () => '';
+  // Other properties
+  /** The name of the event to fire when the user saves a new value. */
+  @property({type: String}) event: string = null;
+  @property({attribute: false}) localize: Localizer;
 
-      #saveButton {
-        background: var(--primary-green);
-        color: #fff;
-      }
+  @state() private showButtons = false;
+  @state() private isSaving = false;
+  @state() private isInvalid = false;
 
-      #cancelButton {
-        color: #fff;
-      }
+  @query('#input') private input: TextField;
 
-      #saveButton[disabled] {
-        background-color: rgba(255, 255, 255, 0.12);
-      }
+  static get styles() {
+    return [
+      COMMON_STYLES,
+      SERVER_SETTINGS_INPUT_STYLES,
+      css`
+        #container {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          max-width: 545px;
+        }
 
-      #cancelButton[disabled] {
-        background-color: rgba(0, 0, 0, 0);
-      }
-    </style>
-    <div id="container" hidden$="[[!visible]]">
-      <!-- We use on-focus instead of on-tap to handle the case where text is selected but the tap event isn't fired. -->
-      <paper-input
-        id="input"
-        readonly$="[[!editable]]"
-        allowed-pattern="[[allowedPattern]]"
-        value="[[value]]"
-        label="[[label]]"
-        maxlength="[[maxLength]]"
-        on-focus="_enterEditingState"
-        on-keyup="_onKeyUp"
-        always-float-label=""
-      >
-      </paper-input>
-      <paper-button
-        id="cancelButton"
-        hidden$="[[!_showButtons]]"
-        disabled$="[[!_enableButtons]]"
-        on-tap="_cancel"
-      >
-        [[localize('cancel')]]
-      </paper-button>
-      <paper-button
-        id="saveButton"
-        hidden$="[[!_showButtons]]"
-        disabled$="[[!_enableButtons]]"
-        on-tap="_save"
-      >
-        [[localize('save')]]
-      </paper-button>
-    </div>
-  `,
+        mwc-textfield {
+          width: 60%;
+        }
 
-  is: 'outline-validated-input',
+        mwc-button {
+          --mdc-button-disabled-ink-color: rgba(255, 255, 255, 0.3);
+          min-width: 83px;
+        }
 
-  properties: {
-    // Properties affecting the whole element
-    editable: {type: Boolean, value: false},
-    visible: {type: Boolean, value: false},
-    // Properties affecting the input
-    label: {type: String, value: null},
-    allowedPattern: {type: String, value: '.*'},
-    maxLength: {type: Number, value: Number.POSITIVE_INFINITY},
-    value: {type: String, value: null},
-    // `value` here is evaluated.  If it were simply `() => "`, then clientSideValidator
-    // would default to just "", not a function returning "".
-    // Note also that we can't use paper-input's validator attribute because it will fight
-    // with any server-side validation and cause unpredictable results.
-    clientSideValidator: {
-      type: Function,
-      value: () => {
-        return () => '';
-      },
-    },
-    // Properties affecting the buttons
-    _showButtons: {type: Boolean, value: false},
-    _enableButtons: {type: Boolean, value: false},
-    // Other properties
-    event: {type: String, value: null},
-    localize: {type: Function},
-  },
+        #saveButton {
+          --mdc-theme-primary: var(--primary-green);
+          --mdc-theme-on-primary: #fff;
+          --mdc-button-disabled-fill-color: rgba(255, 255, 255, 0.12);
+        }
 
-  _onKeyUp(e: KeyboardEvent) {
-    const input = this.$.input;
+        #cancelButton {
+          --mdc-theme-primary: #fff;
+        }
+      `,
+    ];
+  }
+
+  render() {
+    return html`
+      <div id="container" ?hidden=${!this.visible}>
+        <!-- We use focus instead of click to handle the case where text is selected but the click event isn't fired. -->
+        <mwc-textfield
+          id="input"
+          class=${this.editable ? '' : 'readonly'}
+          ?readOnly=${!this.editable || this.isSaving}
+          .value=${String(this.value ?? '')}
+          label=${this.label}
+          maxLength=${this.maxLength}
+          @beforeinput=${restrictInputCharacters(
+            new RegExp(this.allowedPattern)
+          )}
+          @focus=${this.enterEditingState}
+          @keyup=${this.onKeyUp}
+        >
+        </mwc-textfield>
+        <mwc-button
+          id="cancelButton"
+          ?hidden=${!this.showButtons}
+          ?disabled=${this.isSaving}
+          @click=${this.cancel}
+        >
+          ${this.localize('cancel')}
+        </mwc-button>
+        <mwc-button
+          id="saveButton"
+          unelevated
+          ?hidden=${!this.showButtons}
+          ?disabled=${this.isSaving || this.isInvalid}
+          @click=${this.save}
+        >
+          ${this.localize('save')}
+        </mwc-button>
+      </div>
+    `;
+  }
+
+  /** Displays `message` as the error of the input, or clears the error if it is empty. */
+  private setError(message: string) {
+    this.isInvalid = Boolean(message);
+    this.input.validationMessage = message;
+    this.input.setCustomValidity(message);
+    this.input.reportValidity();
+  }
+
+  private onKeyUp(e: KeyboardEvent) {
     if (e.key === 'Escape') {
-      this._cancel();
-      input.blur();
+      this.cancel();
+      this.input.blur();
       return;
     } else if (e.key === 'Enter') {
-      if (!input.invalid) {
-        this._save();
-        input.blur();
+      if (!this.isInvalid) {
+        this.save();
+        this.input.blur();
       }
       return;
     }
-    const validationError = this.clientSideValidator(input.value);
-    if (validationError) {
-      input.invalid = true;
-      this.$.saveButton.disabled = true;
-      input.errorMessage = validationError;
-    } else {
-      input.invalid = false;
-      this.$.saveButton.disabled = false;
-    }
-  },
+    this.setError(this.clientSideValidator(this.input.value));
+  }
 
-  _cancel() {
-    const input = this.$.input;
-    input.value = this.value;
-    input.invalid = false;
-    this._showButtons = false;
-  },
+  private cancel() {
+    this.input.value = String(this.value ?? '');
+    this.setError('');
+    this.showButtons = false;
+  }
 
-  _save() {
-    const input = this.$.input;
-    const value = input.value;
-    if (value === this.value) {
-      this._cancel();
+  private save() {
+    const value = this.input.value;
+    if (value === String(this.value ?? '')) {
+      this.cancel();
       return;
     }
-    this.$.cancelButton.disabled = true;
-    this.$.saveButton.disabled = true;
-    input.readonly = true;
-    input.invalid = false;
+    this.isSaving = true;
+    this.setError('');
 
     // We use this heuristic to avoid having to pass a constructor as an attribute
     const numberValue = Number(value);
     const typedValue = Number.isNaN(numberValue) ? value : numberValue;
 
-    this.fire(this.event, {
-      validatedInput: typedValue,
-      ui: this,
-    });
-  },
+    this.dispatchEvent(
+      new CustomEvent(this.event, {
+        bubbles: true,
+        composed: true,
+        detail: {validatedInput: typedValue, ui: this},
+      })
+    );
+  }
 
-  _enterEditingState() {
-    if (!this.editable) {
+  private enterEditingState() {
+    if (!this.editable || this.isSaving) {
       return;
     }
-    this._showButtons = true;
-    this.$.cancelButton.disabled = false;
-    this.$.saveButton.disabled = this.$.input.invalid;
-  },
+    this.showButtons = true;
+  }
 
+  /** Call when the value that was requested to be saved has been saved. */
   enterSavedState() {
-    const input = this.$.input;
-    this.value = input.value;
-    this._showButtons = false;
-    input.readonly = false;
-  },
+    this.value = this.input.value;
+    this.showButtons = false;
+    this.isSaving = false;
+  }
 
+  /** Call when the value that was requested to be saved could not be saved. */
   enterErrorState(message: string) {
-    const input = this.$.input;
-    this._enableButtons = true;
-    input.errorMessage = message;
-    input.invalid = true;
-    input.readonly = false;
-    input.focus();
-  },
-});
+    this.isSaving = false;
+    this.setError(message);
+    this.input.focus();
+  }
+}

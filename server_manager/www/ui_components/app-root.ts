@@ -13,20 +13,11 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/polymer/polymer-legacy';
-import '@polymer/app-layout/app-drawer/app-drawer';
-import '@polymer/app-layout/app-drawer-layout/app-drawer-layout';
-import '@polymer/app-layout/app-toolbar/app-toolbar';
-import '@polymer/iron-icon/iron-icon';
-import '@polymer/iron-icons/iron-icons';
-import '@polymer/iron-pages/iron-pages';
-import '@polymer/paper-icon-button/paper-icon-button';
-import '@polymer/paper-toast/paper-toast';
-import '@polymer/paper-dialog/paper-dialog';
-import '@polymer/paper-dialog-scrollable/paper-dialog-scrollable';
-import '@polymer/paper-listbox/paper-listbox';
-import '@polymer/paper-menu-button/paper-menu-button';
-import './cloud-install-styles';
+
+import '@material/mwc-button';
+import '@material/mwc-icon';
+import '@material/mwc-icon-button';
+import '@material/mwc-menu';
 import './outline-about-dialog';
 import './outline-do-oauth-step';
 import './outline-gcp-oauth-step';
@@ -34,28 +25,25 @@ import '../outline-gcp-create-server-app';
 import './outline-feedback-dialog';
 import './outline-survey-dialog';
 import './outline-intro-step';
+import './outline-metrics-option-dialog';
 import './outline-per-key-data-limit-dialog';
 import './outline-language-picker';
 import './outline-manual-server-entry';
 import './outline-modal-dialog';
 import './outline-region-picker-step';
 import './outline-server-list';
+import './outline-share-dialog';
 import './outline-tos-view';
 
 import './if_messages';
 
-import type {AppDrawerElement} from '@polymer/app-layout/app-drawer/app-drawer';
-import type {AppDrawerLayoutElement} from '@polymer/app-layout/app-drawer-layout/app-drawer-layout';
-import {AppLocalizeBehavior} from '@polymer/app-localize-behavior/app-localize-behavior';
-import type {PaperDialogElement} from '@polymer/paper-dialog/paper-dialog';
-import type {PaperToastElement} from '@polymer/paper-toast/paper-toast';
-import type {PolymerElementProperties} from '@polymer/polymer/interfaces';
-import {mixinBehaviors} from '@polymer/polymer/lib/legacy/class';
-import type {LegacyElementMixin} from '@polymer/polymer/lib/legacy/legacy-element-mixin';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
-import {PolymerElement} from '@polymer/polymer/polymer-element';
+import type {Menu} from '@material/mwc-menu';
+
+import {css, html, LitElement, nothing, PropertyValues} from 'lit';
+import {customElement, property, state} from 'lit/decorators.js';
 
 import {DisplayCloudId} from './cloud-assets';
+import {COMMON_STYLES} from './cloud-install-styles';
 import type {OutlineAboutDialog} from './outline-about-dialog';
 import type {OutlineDoOauthStep} from './outline-do-oauth-step';
 import type {OutlineFeedbackDialog} from './outline-feedback-dialog';
@@ -73,9 +61,16 @@ import type {
 import type {ServerView} from './outline-server-view';
 import type {OutlineShareDialog} from './outline-share-dialog';
 import {DONATE_URL} from '../donate';
+import {Localizer, makeLocalizer, Messages} from '../localization';
 import type {GcpCreateServerApp} from '../outline-gcp-create-server-app';
 
 const TOS_ACK_LOCAL_STORAGE_KEY = 'tos-ack';
+
+/**
+ * Below this window width the drawer no longer fits next to the content, so it is replaced by
+ * the side bar. This sets the minimum layout area to 648px.
+ */
+const NARROW_LAYOUT_QUERY = '(max-width: 1255px)';
 
 /** A cloud account to be displayed */
 type AccountListEntry = {
@@ -91,20 +86,60 @@ export type ServerListEntry = {
   isSynced: boolean;
 };
 
-// mixinBehaviors() returns `any`, but the documentation indicates that
-// this is the actual return type.
-const polymerElementWithLocalize = mixinBehaviors(
-  AppLocalizeBehavior,
-  PolymerElement
-) as new () => PolymerElement & LegacyElementMixin & AppLocalizeBehavior;
+function compareServersByName(a: ServerListEntry, b: ServerListEntry) {
+  const aName = a.name.toUpperCase();
+  const bName = b.name.toUpperCase();
+  if (aName < bName) {
+    return -1;
+  } else if (aName > bName) {
+    return 1;
+  }
+  return 0;
+}
 
-export class AppRoot extends polymerElementWithLocalize {
-  static get template() {
-    return html`
-    <style include="cloud-install-styles"></style>
-    <style>
+@customElement('app-root')
+export class AppRoot extends LitElement {
+  @property({type: String}) language = 'en';
+  @property({type: Array}) supportedLanguages: LanguageDef[] = [];
+  @property({type: Array}) serverList: ServerListEntry[] = [];
+  @property({type: String}) selectedServerId = '';
+  @property({type: Object}) digitalOceanAccount: AccountListEntry = null;
+  @property({type: Object}) gcpAccount: AccountListEntry = null;
+  @property({type: String, attribute: 'outline-version'}) outlineVersion = '';
+  @property({type: String}) donateUrl = DONATE_URL;
+  @property({type: Boolean}) showDonateBanner = false;
+  @property({type: String}) currentPage = 'intro';
+  @property({type: Object}) featureFlags: {[key: string]: boolean} = {
+    serverMetricsTab: false,
+  };
+  /**
+   * Returns the message for an ID in the current language. It is replaced whenever the language
+   * changes, so that the components it is passed to render again.
+   */
+  @property({attribute: false}) localize: Localizer = makeLocalizer('en');
+
+  @state() private hasAcceptedTos =
+    !!window.localStorage[TOS_ACK_LOCAL_STORAGE_KEY];
+  /** Whether the window is too narrow to fit the drawer next to the content. */
+  @state() private windowIsNarrow = false;
+  /** Whether the user collapsed the drawer in a window that is wide enough to fit it. */
+  @state() private forceNarrow = false;
+  /** Whether the drawer is shown over the content. Only applies to the narrow layout. */
+  @state() private drawerOpened = false;
+  @state() private toastMessage = '';
+  @state() private toastOpened = false;
+
+  private readonly narrowLayoutQuery = window.matchMedia(NARROW_LAYOUT_QUERY);
+  private toastTimeout: number = null;
+  private toastShowTimeout: number = null;
+
+  static styles = [
+    COMMON_STYLES,
+    css`
       :host {
+        --drawer-width: 256px;
         --side-bar-width: 48px;
+        display: block;
       }
       .app-container {
         margin: 0 auto;
@@ -115,34 +150,125 @@ export class AppRoot extends polymerElementWithLocalize {
           max-width: 1200px;
         }
       }
-      #toast {
-        align-items: center;
-        display: flex;
-        justify-content: space-between;
-        padding: 24px;
-        max-width: 450px;
-      }
-      #toast paper-icon-button {
-        /* prevents the icon from resizing when there is a long message in the toast */
-        flex-shrink: 0;
-        padding: 0;
-        height: 20px;
-        width: 20px;
-      }
-      /* rtl:begin:ignore */
-      #appDrawer {
-        --app-drawer-content-container: {
-          color: var(--medium-gray);
-          background-color: var(--background-contrast-color);
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          align-items: right;
+      @media (max-width: 1280px) {
+        .app-container {
+          margin-inline-start: 50px;
         }
       }
-      /* rtl:end:ignore */
+      .content {
+        transition: margin 0.2s;
+      }
+      .wide .content {
+        margin-inline-start: var(--drawer-width);
+      }
+      mwc-icon-button {
+        --mdc-icon-button-size: 40px;
+      }
+
+      /* Toast */
+      #toast {
+        align-items: center;
+        background: #323232;
+        border: none;
+        border-radius: 2px;
+        box-shadow: 0 2px 5px 0 rgba(0, 0, 0, 0.26);
+        box-sizing: border-box;
+        color: #f1f1f1;
+        display: flex;
+        font-size: 14px;
+        gap: 24px;
+        /* Reset the position that browsers give to popovers. */
+        inset: auto;
+        inset-block-end: 12px;
+        inset-inline-start: 12px;
+        justify-content: space-between;
+        margin: 0;
+        max-width: 450px;
+        min-width: 288px;
+        opacity: 0;
+        padding: 24px;
+        position: fixed;
+        transform: translateY(100px);
+        transition:
+          transform 0.3s,
+          opacity 0.3s,
+          visibility 0.3s;
+        visibility: hidden;
+        z-index: 10;
+      }
+      #toast.opened {
+        opacity: 1;
+        transform: none;
+        visibility: visible;
+      }
+      #toast mwc-icon-button {
+        /* prevents the icon from resizing when there is a long message in the toast */
+        flex-shrink: 0;
+        --mdc-icon-button-size: 20px;
+        --mdc-icon-size: 20px;
+      }
+
+      /* Drawer */
+      #appDrawer {
+        background-color: var(--background-contrast-color);
+        bottom: 0;
+        box-sizing: border-box;
+        color: var(--medium-gray);
+        display: flex;
+        flex-direction: column;
+        inset-inline-start: 0;
+        justify-content: space-between;
+        position: fixed;
+        top: 0;
+        transition:
+          transform 0.2s,
+          visibility 0.2s;
+        width: var(--drawer-width);
+        z-index: 3;
+      }
+      .narrow #appDrawer {
+        box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+        transform: translateX(-100%);
+        visibility: hidden;
+      }
+      :host(:dir(rtl)) .narrow #appDrawer {
+        transform: translateX(100%);
+      }
+      .narrow.drawer-opened #appDrawer {
+        transform: none;
+        visibility: visible;
+      }
+      #scrim {
+        background: rgba(0, 0, 0, 0.5);
+        inset: 0;
+        opacity: 0;
+        position: fixed;
+        transition:
+          opacity 0.2s,
+          visibility 0.2s;
+        visibility: hidden;
+        z-index: 2;
+      }
+      .narrow.drawer-opened #scrim {
+        opacity: 1;
+        visibility: visible;
+      }
       #appDrawer > * {
+        box-sizing: border-box;
         width: 100%;
+      }
+      .toolbar {
+        align-items: center;
+        color: var(--light-gray);
+        display: flex;
+        flex-shrink: 0;
+        gap: 8px;
+        height: 64px;
+        padding: 0 16px;
+      }
+      .toolbar img {
+        height: 16px;
+        margin-top: 8px;
       }
       .servers {
         overflow-y: scroll;
@@ -163,18 +289,22 @@ export class AppRoot extends polymerElementWithLocalize {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding-left: 24px;
+        padding-inline-start: 24px;
         line-height: 39px;
       }
       .servers-header > span {
         flex: 1;
       }
+      .overflow-menu-anchor {
+        position: relative;
+      }
       .do-overflow-menu {
         padding: 24px;
         color: var(--dark-gray);
-        text-align: left;
+        text-align: start;
         display: flex;
         flex-direction: column;
+        line-height: normal;
       }
       .do-overflow-menu h4 {
         margin-top: 0;
@@ -183,10 +313,9 @@ export class AppRoot extends polymerElementWithLocalize {
       .do-overflow-menu .account-info {
         display: flex;
         align-items: center;
-        color: var(--faded-gray);
       }
       .do-overflow-menu .account-info img {
-        margin-right: 12px;
+        margin-inline-end: 12px;
         width: 24px;
       }
       .do-overflow-menu .sign-out-button {
@@ -197,7 +326,7 @@ export class AppRoot extends polymerElementWithLocalize {
         text-transform: uppercase;
       }
       .servers-container {
-        padding-right: 12px; /* In case the server name is wraps. */
+        padding-inline-end: 12px; /* In case the server name is wraps. */
       }
       .server {
         display: flex;
@@ -209,7 +338,7 @@ export class AppRoot extends polymerElementWithLocalize {
       }
       .server.selected {
         color: white;
-        border-left: 2px solid var(--primary-green);
+        border-inline-start: 2px solid var(--primary-green);
       }
       @keyframes rotate {
         0% {
@@ -235,7 +364,7 @@ export class AppRoot extends polymerElementWithLocalize {
       }
       .selected > .server-icon {
         /* Account for the selected border width to preserve center alignment. */
-        margin-left: 22px;
+        margin-inline-start: 22px;
       }
       .add-server-section {
         padding: 24px 0;
@@ -247,20 +376,22 @@ export class AppRoot extends polymerElementWithLocalize {
         border-bottom: 1px solid var(--border-color);
         cursor: pointer;
       }
-      .add-server-section paper-icon-item {
-        margin-left: 24px;
+      .icon-item {
+        align-items: center;
+        display: flex;
+        min-height: 48px;
       }
-      .add-server-section paper-icon-item iron-icon {
-        margin-right: 24px;
+      #appDrawer .add-server-section .icon-item {
+        margin-inline-start: 24px;
+        gap: 24px;
       }
-      #appDrawer > paper-listbox {
-        color: var(--medium-gray);
-        background-color: var(--background-contrast-color);
+      .links {
+        padding: 8px 0;
       }
-      #appDrawer > paper-listbox > * {
+      .links > * {
         display: block;
         cursor: pointer;
-        padding-left: 24px;
+        padding-inline-start: 24px;
         font-size: 14px;
         line-height: 40px;
         outline: none;
@@ -289,35 +420,26 @@ export class AppRoot extends polymerElementWithLocalize {
       #language-row {
         display: flex;
         align-items: center;
-      }
-      #language-icon {
-        padding-top: 10px;
+        gap: 22px;
       }
       .link-icon {
-        width: 16px;
-        height: 16px;
+        --mdc-icon-size: 16px;
+        vertical-align: middle;
       }
-      #language-dropdown {
-        padding-left: 22px;
-        --paper-input-container: {
-          width: 156px;
-        };
+      outline-language-picker {
+        width: 156px;
       }
-      app-toolbar [main-title] img {
-        height: 16px;
-        margin-top: 8px;
-      }
-      .side-bar-margin {
-        margin-left: var(--side-bar-width);
-      }
-      /* rtl:begin:ignore */
+
+      /* Side bar */
       #sideBar {
-        --app-drawer-width: var(--side-bar-width);
-        --app-drawer-content-container: {
-          background-color: var(--background-contrast-color);
-        }
+        background-color: var(--background-contrast-color);
+        bottom: 0;
+        inset-inline-start: 0;
+        position: fixed;
+        top: 0;
+        width: var(--side-bar-width);
+        z-index: 1;
       }
-      /* rtl:end:ignore */
       .side-bar-container {
         height: 100%;
         text-align: center;
@@ -335,11 +457,17 @@ export class AppRoot extends polymerElementWithLocalize {
         padding: 12px 0;
         border-bottom: 1px solid var(--border-color);
       }
+      a.side-bar-section {
+        color: var(--light-gray);
+      }
       .side-bar-section.menu {
         min-height: 32px;
       }
       .side-bar-section.servers-section {
         padding: 24px 0;
+      }
+      .side-bar-section.add-server-section {
+        color: var(--primary-green);
       }
       .side-bar-section .server {
         justify-content: center;
@@ -356,417 +484,23 @@ export class AppRoot extends polymerElementWithLocalize {
         flex: 1 0 24px;
         border-bottom: none;
       }
-      .side-bar-section > .server-icon {
+      .side-bar-section .server-icon {
         margin: 0;
       }
-      @media (max-width: 1280px) {
-        .app-container {
-          margin-left: 50px;
-        }
+
+      /* Licenses */
+      #licenses {
+        max-width: 80vw;
       }
-    </style>
-
-    <outline-tos-view id="tosView" has-accepted-terms-of-service="{{userAcceptedTos}}" hidden\$="{{hasAcceptedTos}}" localize="[[localize]]"></outline-tos-view>
-
-    <div hidden\$="{{!hasAcceptedTos}}">
-      <!-- This responsive width sets the minimum layout area to 648px.  -->
-      <app-drawer-layout id="drawerLayout" responsive-width="1255px" on-narrow-changed="_computeShouldShowSideBar" class\$="[[sideBarMarginClass]]">
-        <app-drawer id="appDrawer" slot="drawer" on-opened-changed="_computeShouldShowSideBar">
-          <app-toolbar class="toolbar" hidden\$="[[shouldShowSideBar]]">
-            <paper-icon-button icon="menu" on-click="_toggleAppDrawer"></paper-icon-button>
-            <div main-title=""><img src="images/outline-manager-logo.svg"></div>
-          </app-toolbar>
-
-          <!-- Servers section -->
-          <div class="servers">
-            ${this.expandedServersTemplate()}
-          </div>
-
-          <!-- Add server -->
-          <div class="add-server-section" on-tap="showIntro">
-            <paper-icon-item>
-              <iron-icon icon="add" slot="item-icon"></iron-icon>[[localize('servers-add')]]
-            </paper-icon-item>
-          </div>
-
-          <!-- Links section -->
-          <paper-listbox>
-            <span on-tap="maybeCloseDrawer">
-              <a class="manager-resources-link" href\$="[[donateUrl]]">
-                <iron-icon class="link-icon" icon="favorite"></iron-icon>
-                <span>[[localize('nav-donate')]]</span>
-                <iron-icon class="link-icon" icon="open-in-new" />
-              </a>
-            </span>
-            <if-messages message-ids="manager-resources" localize="[[localize]]">
-              <a
-                class="manager-resources-link"
-                href="https://support.getoutline.org/manager/server-setup/setup-server">
-                  <span>[[localize('manager-resources')]]</span>
-                  <iron-icon class="link-icon" icon="open-in-new" />
-              </a>
-            </if-messages>
-            <span on-tap="maybeCloseDrawer">
-              <a href="https://getoutline.org/policies/data-collection">
-                <span>[[localize('nav-data-collection')]]</span>
-                <iron-icon class="link-icon" icon="open-in-new" />
-              </a>
-            </span>
-            <span on-tap="submitFeedbackTapped">[[localize('nav-feedback')]]</span>
-            <span on-tap="maybeCloseDrawer">
-              <a href="https://support.getoutline.org">
-                <span>[[localize('nav-help')]]</span>
-                <iron-icon class="link-icon" icon="open-in-new" />
-              </a>
-            </span>
-            <span on-tap="aboutTapped">[[localize('nav-about')]]</span>
-            <div id="links-footer">
-              <paper-icon-item id="language-row">
-                <iron-icon id="language-icon" icon="language" slot="item-icon"></iron-icon>
-                <outline-language-picker id="language-dropdown" selected-language="{{language}}" languages="{{supportedLanguages}}"></outline-language-picker>
-              </paper-icon-item>
-              <div class="legal-links" on-tap="maybeCloseDrawer">
-                <a href="https://getoutline.org/policies/privacy">
-                  <span>[[localize('nav-privacy')]]</span>
-                  <iron-icon class="link-icon" icon="open-in-new" />
-                </a>
-                <a href="https://getoutline.org/policies/terms-of-service">
-                  <span>[[localize('nav-terms')]]</span>
-                  <iron-icon class="link-icon" icon="open-in-new" />
-                </a>
-                <span on-tap="showLicensesTapped">[[localize('nav-licenses')]]</span>
-              </div>
-            </div>
-          </paper-listbox>
-        </app-drawer>
-
-        <app-header-layout>
-          <div class="app-container">
-            <iron-pages attr-for-selected="id" selected="{{ currentPage }}">
-              <outline-intro-step id="intro" digital-ocean-account-name="{{digitalOceanAccount.name}}" gcp-account-name="{{gcpAccount.name}}" localize="[[localize]]"></outline-intro-step>
-              <outline-do-oauth-step id="digitalOceanOauth" localize="[[localize]]"></outline-do-oauth-step>
-              <outline-gcp-oauth-step id="gcpOauth" localize="[[localize]]"></outline-gcp-oauth-step>
-              <outline-gcp-create-server-app id="gcpCreateServer" localize="[[localize]]" language="[[language]]"></outline-gcp-create-server-app>
-              <outline-manual-server-entry id="manualEntry" localize="[[localize]]"></outline-manual-server-entry>
-              <!-- TODO: Move to a new outline-do-oauth-step. -->
-              <outline-region-picker-step id="regionPicker" localize="[[localize]]" language="[[language]]"></outline-region-picker-step>
-              <outline-server-list id="serverView" server-list="[[_serverViewList(serverList)]]" selected-server-id="[[selectedServerId]]" language="[[language]]" localize="[[localize]]" feature-flags="[[featureFlags]]" donate-url="[[donateUrl]]" show-donate-banner="[[showDonateBanner]]"></outline-server-list>
-              </div>
-            </iron-pages>
-          </div>
-        </app-header-layout>
-      </app-drawer-layout>
-
-      <!-- Side bar -->
-      <app-drawer id="sideBar" opened\$="[[shouldShowSideBar]]" persistent="">
-        <div class="side-bar-container">
-          <div class="side-bar-section menu">
-            <paper-icon-button icon="menu" on-click="_toggleAppDrawer"></paper-icon-button>
-          </div>
-          <div class="servers">
-            ${this.minimizedServersTemplate()}
-          </div>
-          <div class="side-bar-section add-server-section" on-tap="showIntro">
-            <paper-icon-item>
-              <iron-icon icon="add" slot="item-icon"></iron-icon>
-            </paper-icon-item>
-          </div>
-          <a class="side-bar-section" href\$="[[donateUrl]]" title\$="[[localize('nav-donate')]]">
-            <paper-icon-item>
-              <iron-icon icon="favorite" slot="item-icon"></iron-icon>
-            </paper-icon-item>
-          </a>
-        </div>
-      </app-drawer>
-
-      <paper-toast id="toast"><paper-icon-button icon="icons:close" on-tap="closeError"></paper-icon-button></paper-toast>
-
-      <!-- Modal dialogs must be outside the app container; otherwise the backdrop covers them.  -->
-      <outline-survey-dialog id="surveyDialog" localize="[[localize]]"></outline-survey-dialog>
-      <outline-feedback-dialog id="feedbackDialog" localize="[[localize]]"></outline-feedback-dialog>
-      <outline-about-dialog id="aboutDialog" outline-version="[[outlineVersion]]" donate-url="[[donateUrl]]" localize="[[localize]]"></outline-about-dialog>
-      <outline-modal-dialog id="modalDialog"></outline-modal-dialog>
-      <outline-share-dialog id="shareDialog" localize="[[localize]]"></outline-share-dialog>
-      <outline-metrics-option-dialog id="metricsDialog" localize="[[localize]]"></outline-metrics-option-dialog>
-      <outline-per-key-data-limit-dialog id="perKeyDataLimitDialog" language="[[language]]" localize="[[localize]]"></outline-per-key-data-limit-dialog>
-
-      <paper-dialog id="licenses" modal="" restorefocusonclose="">
-        <paper-dialog-scrollable>
-          <code id="licensesText">
-            [[localize('error-licenses')]]
-          </code>
-        </paper-dialog-scrollable>
-        <div class="buttons">
-          <paper-button dialog-dismiss="" autofocus="">[[localize('close')]]</paper-button>
-        </div>
-      </paper-dialog>
-    </div>
-`;
-  }
-
-  static expandedServersTemplate() {
-    return html`
-      <!-- DigitalOcean servers -->
-      <div class="servers-section" hidden$="[[!digitalOceanAccount]]">
-        <div class="servers-header">
-          <span>[[localize('servers-digitalocean')]]</span>
-          <paper-menu-button
-            horizontal-align="left"
-            class=""
-            close-on-activate=""
-            no-animations=""
-            dynamic-align=""
-            no-overlap=""
-          >
-            <paper-icon-button
-              icon="more-vert"
-              slot="dropdown-trigger"
-            ></paper-icon-button>
-            <div class="do-overflow-menu" slot="dropdown-content">
-              <h4>[[localize('digitalocean-disconnect-account')]]</h4>
-              <div class="account-info">
-                <img
-                  src="images/digital_ocean_logo.svg"
-                />[[digitalOceanAccount.name]]
-              </div>
-              <div class="sign-out-button" on-tap="_digitalOceanSignOutTapped">
-                [[localize('disconnect')]]
-              </div>
-            </div>
-          </paper-menu-button>
-        </div>
-        <div class="servers-container">
-          <template
-            is="dom-repeat"
-            items="[[serverList]]"
-            as="server"
-            filter="[[_accountServerFilter(digitalOceanAccount)]]"
-            sort="_sortServersByName"
-          >
-            <div
-              class$="server [[_computeServerClasses(selectedServerId, server)]]"
-              data-server$="[[server]]"
-              on-tap="_showServer"
-            >
-              <img
-                class="server-icon"
-                src$="images/[[_computeServerImage(selectedServerId, server)]]"
-              />
-              <span>[[server.name]]</span>
-            </div>
-          </template>
-        </div>
-      </div>
-      <!-- GCP servers -->
-      <div class="servers-section" hidden$="[[!gcpAccount]]">
-        <div class="servers-header">
-          <span>[[localize('servers-gcp')]]</span>
-          <paper-menu-button
-            horizontal-align="left"
-            class=""
-            close-on-activate=""
-            no-animations=""
-            dynamic-align=""
-            no-overlap=""
-          >
-            <paper-icon-button
-              icon="more-vert"
-              slot="dropdown-trigger"
-            ></paper-icon-button>
-            <div class="do-overflow-menu" slot="dropdown-content">
-              <h4>[[localize('gcp-disconnect-account')]]</h4>
-              <div class="account-info">
-                <img src="images/gcp-logo.svg" />[[gcpAccount.name]]
-              </div>
-              <div class="sign-out-button" on-tap="_gcpSignOutTapped">
-                [[localize('disconnect')]]
-              </div>
-            </div>
-          </paper-menu-button>
-        </div>
-        <div class="servers-container">
-          <template
-            is="dom-repeat"
-            items="[[serverList]]"
-            as="server"
-            filter="[[_accountServerFilter(gcpAccount)]]"
-            sort="_sortServersByName"
-          >
-            <div
-              class$="server [[_computeServerClasses(selectedServerId, server)]]"
-              data-server$="[[server]]"
-              on-tap="_showServer"
-            >
-              <img
-                class="server-icon"
-                src$="images/[[_computeServerImage(selectedServerId, server)]]"
-              />
-              <span>[[server.name]]</span>
-            </div>
-          </template>
-        </div>
-      </div>
-      <!-- Manual servers -->
-      <div class="servers-section" hidden$="[[!_hasManualServers(serverList)]]">
-        <div class="servers-header">
-          <span>[[localize('servers-manual')]]</span>
-        </div>
-        <div class="servers-container">
-          <template
-            is="dom-repeat"
-            items="[[serverList]]"
-            as="server"
-            filter="_isServerManual"
-            sort="_sortServersByName"
-          >
-            <div
-              class$="server [[_computeServerClasses(selectedServerId, server)]]"
-              data-server$="[[server]]"
-              on-tap="_showServer"
-            >
-              <img
-                class="server-icon"
-                src$="images/[[_computeServerImage(selectedServerId, server)]]"
-              />
-              <span>[[server.name]]</span>
-            </div>
-          </template>
-        </div>
-      </div>
-    `;
-  }
-
-  static minimizedServersTemplate() {
-    return html`
-      <!-- DigitalOcean servers -->
-      <div
-        class="side-bar-section servers-section"
-        hidden$="[[!digitalOceanAccount]]"
-      >
-        <img class="provider-icon" src="images/do_white_logo.svg" />
-        <template
-          is="dom-repeat"
-          items="[[serverList]]"
-          as="server"
-          filter="[[_accountServerFilter(digitalOceanAccount)]]"
-          sort="_sortServersByName"
-        >
-          <div
-            class$="server [[_computeServerClasses(selectedServerId, server)]]"
-            data-server$="[[server]]"
-            on-tap="_showServer"
-          >
-            <img
-              class="server-icon"
-              src$="images/[[_computeServerImage(selectedServerId, server)]]"
-            />
-          </div>
-        </template>
-      </div>
-      <!-- GCP servers -->
-      <div class="side-bar-section servers-section" hidden$="[[!gcpAccount]]">
-        <img class="provider-icon" src="images/gcp-logo.svg" />
-        <template
-          is="dom-repeat"
-          items="[[serverList]]"
-          as="server"
-          filter="[[_accountServerFilter(gcpAccount)]]"
-          sort="_sortServersByName"
-        >
-          <div
-            class$="server [[_computeServerClasses(selectedServerId, server)]]"
-            data-server$="[[server]]"
-            on-tap="_showServer"
-          >
-            <img
-              class="server-icon"
-              src$="images/[[_computeServerImage(selectedServerId, server)]]"
-            />
-          </div>
-        </template>
-      </div>
-      <!-- Manual servers -->
-      <div
-        class="side-bar-section servers-section"
-        hidden$="[[!_hasManualServers(serverList)]]"
-      >
-        <img class="provider-icon" src="images/cloud.svg" />
-        <template
-          is="dom-repeat"
-          items="[[serverList]]"
-          as="server"
-          filter="_isServerManual"
-          sort="_sortServersByName"
-        >
-          <div
-            class$="server [[_computeServerClasses(selectedServerId, server)]]"
-            data-server$="[[server]]"
-            on-tap="_showServer"
-          >
-            <img
-              class="server-icon"
-              src$="images/[[_computeServerImage(selectedServerId, server)]]"
-            />
-          </div>
-        </template>
-      </div>
-    `;
-  }
-
-  static get is() {
-    return 'app-root';
-  }
-
-  static get properties(): PolymerElementProperties {
-    return {
-      // Properties language and useKeyIfMissing are used by Polymer.AppLocalizeBehavior.
-      language: {type: String, value: 'en'},
-      supportedLanguages: {type: Array},
-      useKeyIfMissing: {type: Boolean},
-      serverList: {type: Array},
-      selectedServerId: {type: String},
-      digitalOceanAccount: Object,
-      gcpAccount: Object,
-      outlineVersion: String,
-      donateUrl: {type: String, value: DONATE_URL},
-      showDonateBanner: {type: Boolean, value: false},
-      userAcceptedTos: {
-        type: Boolean,
-        // Get notified when the user clicks the OK button in the ToS view
-        observer: '_userAcceptedTosChanged',
-      },
-      hasAcceptedTos: {
-        type: Boolean,
-        computed: '_computeHasAcceptedTermsOfService(userAcceptedTos)',
-      },
-      currentPage: {
-        type: String,
-        observer: '_currentPageChanged',
-      },
-      shouldShowSideBar: {type: Boolean},
-      showManagerResourcesLink: {type: Boolean},
-      featureFlags: {
-        type: Object,
-        value: {
-          serverMetricsTab: false,
-        },
-      },
-    };
-  }
-
-  selectedServerId = '';
-  language = 'en';
-  supportedLanguages: LanguageDef[] = [];
-  useKeyIfMissing = true;
-  serverList: ServerListEntry[] = [];
-  digitalOceanAccount: AccountListEntry = null;
-  gcpAccount: AccountListEntry = null;
-  outlineVersion = '';
-  donateUrl = DONATE_URL;
-  showDonateBanner = false;
-  currentPage = 'intro';
-  shouldShowSideBar = false;
-  showManagerResourcesLink = false;
+      #licenses .scrollable {
+        max-height: 60vh;
+        overflow-y: auto;
+      }
+      #licensesText {
+        white-space: pre-wrap;
+      }
+    `,
+  ];
 
   constructor() {
     super();
@@ -784,21 +518,434 @@ export class AppRoot extends polymerElementWithLocalize {
     );
   }
 
+  override connectedCallback() {
+    super.connectedCallback();
+    this.windowIsNarrow = this.narrowLayoutQuery.matches;
+    this.narrowLayoutQuery.addEventListener('change', this.onWindowWidthChange);
+  }
+
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    this.narrowLayoutQuery.removeEventListener(
+      'change',
+      this.onWindowWidthChange
+    );
+  }
+
+  private readonly onWindowWidthChange = (event: MediaQueryListEvent) => {
+    this.windowIsNarrow = event.matches;
+    this.drawerOpened = false;
+  };
+
+  /** Whether the drawer is collapsed, either by the window width or by the user. */
+  private get isNarrow() {
+    return this.windowIsNarrow || this.forceNarrow;
+  }
+
+  private get shouldShowSideBar() {
+    return this.isNarrow && !this.drawerOpened;
+  }
+
+  override render() {
+    return html`
+      <outline-tos-view
+        id="tosView"
+        ?hidden=${this.hasAcceptedTos}
+        .localize=${this.localize}
+        @TermsOfServiceAccepted=${this.onTermsOfServiceAccepted}
+      ></outline-tos-view>
+
+      <div
+        ?hidden=${!this.hasAcceptedTos}
+        class="${this.isNarrow ? 'narrow' : 'wide'} ${this.drawerOpened
+          ? 'drawer-opened'
+          : ''}"
+      >
+        <div id="scrim" @click=${this.maybeCloseDrawer}></div>
+        <div id="appDrawer">
+          <div class="toolbar">
+            <mwc-icon-button
+              icon="menu"
+              @click=${this.toggleAppDrawer}
+            ></mwc-icon-button>
+            <div><img src="images/outline-manager-logo.svg" /></div>
+          </div>
+
+          <!-- Servers section -->
+          <div class="servers">${this.renderExpandedServers()}</div>
+
+          <!-- Add server -->
+          <div class="add-server-section" @click=${this.showIntro}>
+            <div class="icon-item">
+              <mwc-icon>add</mwc-icon>${this.localize('servers-add')}
+            </div>
+          </div>
+
+          <!-- Links section -->
+          <div class="links">
+            <span @click=${this.maybeCloseDrawer}>
+              <a class="manager-resources-link" href=${this.donateUrl}>
+                <mwc-icon class="link-icon">favorite</mwc-icon>
+                <span>${this.localize('nav-donate')}</span>
+                <mwc-icon class="link-icon">open_in_new</mwc-icon>
+              </a>
+            </span>
+            <if-messages
+              message-ids="manager-resources"
+              .localize=${this.localize}
+            >
+              <a
+                class="manager-resources-link"
+                href="https://support.getoutline.org/manager/server-setup/setup-server"
+              >
+                <span>${this.localize('manager-resources')}</span>
+                <mwc-icon class="link-icon">open_in_new</mwc-icon>
+              </a>
+            </if-messages>
+            <span @click=${this.maybeCloseDrawer}>
+              <a href="https://getoutline.org/policies/data-collection">
+                <span>${this.localize('nav-data-collection')}</span>
+                <mwc-icon class="link-icon">open_in_new</mwc-icon>
+              </a>
+            </span>
+            <span @click=${this.submitFeedbackTapped}
+              >${this.localize('nav-feedback')}</span
+            >
+            <span @click=${this.maybeCloseDrawer}>
+              <a href="https://support.getoutline.org">
+                <span>${this.localize('nav-help')}</span>
+                <mwc-icon class="link-icon">open_in_new</mwc-icon>
+              </a>
+            </span>
+            <span @click=${this.aboutTapped}
+              >${this.localize('nav-about')}</span
+            >
+            <div id="links-footer">
+              <div id="language-row">
+                <mwc-icon>language</mwc-icon>
+                <outline-language-picker
+                  .selectedLanguage=${this.language}
+                  .languages=${this.supportedLanguages}
+                ></outline-language-picker>
+              </div>
+              <div class="legal-links" @click=${this.maybeCloseDrawer}>
+                <a href="https://getoutline.org/policies/privacy">
+                  <span>${this.localize('nav-privacy')}</span>
+                  <mwc-icon class="link-icon">open_in_new</mwc-icon>
+                </a>
+                <a href="https://getoutline.org/policies/terms-of-service">
+                  <span>${this.localize('nav-terms')}</span>
+                  <mwc-icon class="link-icon">open_in_new</mwc-icon>
+                </a>
+                <span @click=${this.showLicensesTapped}
+                  >${this.localize('nav-licenses')}</span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Side bar -->
+        <div id="sideBar" ?hidden=${!this.shouldShowSideBar}>
+          <div class="side-bar-container">
+            <div class="side-bar-section menu">
+              <mwc-icon-button
+                icon="menu"
+                @click=${this.toggleAppDrawer}
+              ></mwc-icon-button>
+            </div>
+            <div class="servers">${this.renderMinimizedServers()}</div>
+            <div
+              class="side-bar-section add-server-section"
+              @click=${this.showIntro}
+            >
+              <div class="icon-item"><mwc-icon>add</mwc-icon></div>
+            </div>
+            <a
+              class="side-bar-section"
+              href=${this.donateUrl}
+              title=${this.localize('nav-donate')}
+            >
+              <div class="icon-item"><mwc-icon>favorite</mwc-icon></div>
+            </a>
+          </div>
+        </div>
+
+        <div class="content">
+          <div class="app-container">
+            <outline-intro-step
+              id="intro"
+              ?hidden=${this.currentPage !== 'intro'}
+              .digitalOceanAccountName=${this.digitalOceanAccount?.name ?? null}
+              .gcpAccountName=${this.gcpAccount?.name ?? null}
+              .localize=${this.localize}
+            ></outline-intro-step>
+            <outline-do-oauth-step
+              id="digitalOceanOauth"
+              ?hidden=${this.currentPage !== 'digitalOceanOauth'}
+              .localize=${this.localize}
+            ></outline-do-oauth-step>
+            <outline-gcp-oauth-step
+              id="gcpOauth"
+              ?hidden=${this.currentPage !== 'gcpOauth'}
+              .localize=${this.localize}
+            ></outline-gcp-oauth-step>
+            <outline-gcp-create-server-app
+              id="gcpCreateServer"
+              ?hidden=${this.currentPage !== 'gcpCreateServer'}
+              .localize=${this.localize}
+              .language=${this.language}
+            ></outline-gcp-create-server-app>
+            <outline-manual-server-entry
+              id="manualEntry"
+              ?hidden=${this.currentPage !== 'manualEntry'}
+              .localize=${this.localize}
+            ></outline-manual-server-entry>
+            <!-- TODO: Move to a new outline-do-oauth-step. -->
+            <outline-region-picker-step
+              id="regionPicker"
+              ?hidden=${this.currentPage !== 'regionPicker'}
+              .localize=${this.localize}
+              .language=${this.language}
+            ></outline-region-picker-step>
+            <outline-server-list
+              id="serverView"
+              ?hidden=${this.currentPage !== 'serverView'}
+              .serverList=${this.serverViewList}
+              .selectedServerId=${this.selectedServerId}
+              .language=${this.language}
+              .localize=${this.localize}
+              .featureFlags=${this.featureFlags}
+              .donateUrl=${this.donateUrl}
+              .showDonateBanner=${this.showDonateBanner}
+            ></outline-server-list>
+          </div>
+        </div>
+
+        <div
+          id="toast"
+          class=${this.toastOpened ? 'opened' : ''}
+          role="alert"
+          popover="manual"
+        >
+          <span>${this.toastMessage}</span>
+          <mwc-icon-button
+            icon="close"
+            @click=${this.closeError}
+          ></mwc-icon-button>
+        </div>
+
+        <outline-survey-dialog
+          id="surveyDialog"
+          .localize=${this.localize}
+        ></outline-survey-dialog>
+        <outline-feedback-dialog
+          id="feedbackDialog"
+          .localize=${this.localize}
+        ></outline-feedback-dialog>
+        <outline-about-dialog
+          id="aboutDialog"
+          .outlineVersion=${this.outlineVersion}
+          .donateUrl=${this.donateUrl}
+          .localize=${this.localize}
+        ></outline-about-dialog>
+        <outline-modal-dialog id="modalDialog"></outline-modal-dialog>
+        <outline-share-dialog
+          id="shareDialog"
+          .localize=${this.localize}
+        ></outline-share-dialog>
+        <outline-metrics-option-dialog
+          id="metricsDialog"
+          .localize=${this.localize}
+        ></outline-metrics-option-dialog>
+        <outline-per-key-data-limit-dialog
+          id="perKeyDataLimitDialog"
+          .language=${this.language}
+          .localize=${this.localize}
+        ></outline-per-key-data-limit-dialog>
+
+        <dialog id="licenses" @cancel=${(e: Event) => e.preventDefault()}>
+          <div class="scrollable">
+            <code id="licensesText">${this.localize('error-licenses')}</code>
+          </div>
+          <div class="buttons">
+            <mwc-button @click=${this.closeLicenses}
+              >${this.localize('close')}</mwc-button
+            >
+          </div>
+        </dialog>
+      </div>
+    `;
+  }
+
+  private renderExpandedServers() {
+    return html`
+      <!-- DigitalOcean servers -->
+      <div class="servers-section" ?hidden=${!this.digitalOceanAccount}>
+        <div class="servers-header">
+          <span>${this.localize('servers-digitalocean')}</span>
+          ${this.renderAccountMenu(
+            'digitalOceanMenu',
+            this.localize('digitalocean-disconnect-account'),
+            'images/digital_ocean_logo.svg',
+            this.digitalOceanAccount,
+            this.digitalOceanSignOutTapped
+          )}
+        </div>
+        <div class="servers-container">
+          ${this.accountServers(this.digitalOceanAccount).map(server =>
+            this.renderServer(server, true)
+          )}
+        </div>
+      </div>
+      <!-- GCP servers -->
+      <div class="servers-section" ?hidden=${!this.gcpAccount}>
+        <div class="servers-header">
+          <span>${this.localize('servers-gcp')}</span>
+          ${this.renderAccountMenu(
+            'gcpMenu',
+            this.localize('gcp-disconnect-account'),
+            'images/gcp-logo.svg',
+            this.gcpAccount,
+            this.gcpSignOutTapped
+          )}
+        </div>
+        <div class="servers-container">
+          ${this.accountServers(this.gcpAccount).map(server =>
+            this.renderServer(server, true)
+          )}
+        </div>
+      </div>
+      <!-- Manual servers -->
+      <div class="servers-section" ?hidden=${this.manualServers.length === 0}>
+        <div class="servers-header">
+          <span>${this.localize('servers-manual')}</span>
+        </div>
+        <div class="servers-container">
+          ${this.manualServers.map(server => this.renderServer(server, true))}
+        </div>
+      </div>
+    `;
+  }
+
+  private renderAccountMenu(
+    menuId: string,
+    title: string,
+    logoPath: string,
+    account: AccountListEntry,
+    onSignOut: () => void
+  ) {
+    return html`
+      <div class="overflow-menu-anchor">
+        <mwc-icon-button
+          icon="more_vert"
+          @click=${() => this.openMenu(menuId)}
+        ></mwc-icon-button>
+        <mwc-menu id=${menuId} corner="BOTTOM_START" fixed>
+          <div class="do-overflow-menu">
+            <h4>${title}</h4>
+            <div class="account-info">
+              <img src=${logoPath} />${account?.name ?? nothing}
+            </div>
+            <div
+              class="sign-out-button"
+              @click=${() => {
+                this.closeMenu(menuId);
+                onSignOut.call(this);
+              }}
+            >
+              ${this.localize('disconnect')}
+            </div>
+          </div>
+        </mwc-menu>
+      </div>
+    `;
+  }
+
+  private renderMinimizedServers() {
+    return html`
+      <!-- DigitalOcean servers -->
+      <div
+        class="side-bar-section servers-section"
+        ?hidden=${!this.digitalOceanAccount}
+      >
+        <img class="provider-icon" src="images/do_white_logo.svg" />
+        ${this.accountServers(this.digitalOceanAccount).map(server =>
+          this.renderServer(server, false)
+        )}
+      </div>
+      <!-- GCP servers -->
+      <div class="side-bar-section servers-section" ?hidden=${!this.gcpAccount}>
+        <img class="provider-icon" src="images/gcp-logo.svg" />
+        ${this.accountServers(this.gcpAccount).map(server =>
+          this.renderServer(server, false)
+        )}
+      </div>
+      <!-- Manual servers -->
+      <div
+        class="side-bar-section servers-section"
+        ?hidden=${this.manualServers.length === 0}
+      >
+        <img class="provider-icon" src="images/cloud.svg" />
+        ${this.manualServers.map(server => this.renderServer(server, false))}
+      </div>
+    `;
+  }
+
+  private renderServer(server: ServerListEntry, showName: boolean) {
+    const isSelected =
+      !!this.selectedServerId && this.selectedServerId === server.id;
+    const classes = ['server'];
+    if (isSelected) {
+      classes.push('selected');
+    }
+    if (!server.isSynced) {
+      classes.push('syncing');
+    }
+    return html`
+      <div class=${classes.join(' ')} @click=${() => this.showServer(server)}>
+        <img
+          class="server-icon"
+          src="images/${isSelected
+            ? 'server-icon-selected.png'
+            : 'server-icon.png'}"
+        />
+        ${showName ? html`<span>${server.name}</span>` : nothing}
+      </div>
+    `;
+  }
+
+  protected override updated(changedProperties: PropertyValues) {
+    if (
+      changedProperties.has('currentPage') &&
+      this.currentPage !== 'gcpCreateServer'
+    ) {
+      // The refresh loop will be restarted by App, which calls
+      // GcpCreateServerApp.start() whenever it switches back to this page.
+      this.element<GcpCreateServerApp>(
+        'gcpCreateServer'
+      ).stopRefreshingBillingAccounts();
+    }
+  }
+
+  /**
+   * Returns the element with the given ID in this component's shadow root, rendering the
+   * component first if it has not rendered yet.
+   */
+  private element<T extends Element>(id: string): T {
+    if (!this.hasUpdated) {
+      this.performUpdate();
+    }
+    return this.renderRoot.querySelector<T>(`#${id}`);
+  }
+
   /**
    * Fetches a translation file and returns a Promise which resolves with its messages or rejects
    * when there was an error loading it.
    *
-   * The translation files are fetched directly rather than through
-   * AppLocalizeBehavior.loadResources, which only loads a single file per language and leaves
-   * strings missing from it to render as their message key. English is used as the fallback for
-   * those strings instead (see loadLanguageResources), which loadResources cannot do: it caches
-   * each file's parsed response and, when not merging, stores that cached object directly as the
-   * language's resources, so merging another language into it would corrupt the cached English
-   * file for every language loaded afterwards.
-   *
    *  @param language The language code of the translation file to fetch, eg 'en'
    */
-  private fetchMessages(language: string): Promise<{[key: string]: string}> {
+  private fetchMessages(language: string): Promise<Messages> {
     return new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
       request.open('GET', `./messages/${language}.json`);
@@ -819,48 +966,35 @@ export class AppRoot extends polymerElementWithLocalize {
   }
 
   /**
-   * Loads the translations for a language and returns a Promise which resolves when they are
-   * loaded or rejects when there was an error loading translations.
+   * Loads the translations for a language and returns a Promise which resolves with them or
+   * rejects when there was an error loading translations.
    *
    * The requested language is merged on top of English, so that strings which have not been
    * translated yet are displayed in English instead of as raw message keys.
    *
    *  @param language The language code to load translations for, eg 'en'
    */
-  async loadLanguageResources(language: string) {
+  private async loadLanguageResources(language: string): Promise<Messages> {
     const [english, translated] = await Promise.all([
       this.fetchMessages('en'),
       language === 'en' ? Promise.resolve({}) : this.fetchMessages(language),
     ]);
-    this.resources = {[language]: {...english, ...translated}};
+    return {...english, ...translated};
   }
 
   /**
-   * Sets the language and direction for the application
+   * Sets the language for the application. The layout follows the text direction of the
+   * document, which the caller sets through its `dir` attribute.
    * @param language The ISO language code for the new language, e.g. 'en'.
    */
-  async setLanguage(language: string, direction: 'rtl' | 'ltr') {
-    await this.loadLanguageResources(language);
-
-    const alignDir = direction === 'ltr' ? 'left' : 'right';
-    (this.$.appDrawer as AppDrawerElement).align = alignDir;
-    (this.$.sideBar as AppDrawerElement).align = alignDir;
+  async setLanguage(language: string) {
+    const messages = await this.loadLanguageResources(language);
     this.language = language;
-
-    this.showManagerResourcesLink = this.hasTranslation('manager-resources');
+    this.localize = makeLocalizer(language, messages);
   }
 
   hasTranslation(key: string) {
-    let message;
-
-    try {
-      message = this.localize(key);
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    } catch (e) {
-      // failed to find translation
-      message = '';
-    }
-
+    const message = this.localize(key);
     return message !== key && message !== '';
   }
 
@@ -871,7 +1005,7 @@ export class AppRoot extends polymerElementWithLocalize {
   }
 
   getDigitalOceanOauthFlow(onCancel: () => void): OutlineDoOauthStep {
-    const oauthFlow = this.$.digitalOceanOauth as OutlineDoOauthStep;
+    const oauthFlow = this.element<OutlineDoOauthStep>('digitalOceanOauth');
     oauthFlow.onCancel = onCancel;
     return oauthFlow;
   }
@@ -889,75 +1023,67 @@ export class AppRoot extends polymerElementWithLocalize {
 
   getAndShowGcpOauthFlow(onCancel: () => void) {
     this.currentPage = 'gcpOauth';
-    const oauthFlow = this.$.gcpOauth as GcpConnectAccountApp;
+    const oauthFlow = this.element<GcpConnectAccountApp>('gcpOauth');
     oauthFlow.onCancel = onCancel;
     return oauthFlow;
   }
 
   getAndShowGcpCreateServerApp(): GcpCreateServerApp {
     this.currentPage = 'gcpCreateServer';
-    return this.$.gcpCreateServer as GcpCreateServerApp;
+    return this.element<GcpCreateServerApp>('gcpCreateServer');
   }
 
   getAndShowRegionPicker(): OutlineRegionPicker {
     this.currentPage = 'regionPicker';
-    const regionPicker = this.$.regionPicker as OutlineRegionPicker;
+    const regionPicker = this.element<OutlineRegionPicker>('regionPicker');
     regionPicker.reset();
     return regionPicker;
   }
 
   getManualServerEntry() {
-    return this.$.manualEntry as OutlineManualServerEntry;
+    return this.element<OutlineManualServerEntry>('manualEntry');
   }
 
   showServerView() {
     this.currentPage = 'serverView';
   }
 
-  _currentPageChanged() {
-    if (this.currentPage !== 'gcpCreateServer') {
-      // The refresh loop will be restarted by App, which calls
-      // GcpCreateServerApp.start() whenever it switches back to this page.
-      (
-        this.$.gcpCreateServer as GcpCreateServerApp
-      ).stopRefreshingBillingAccounts();
-    }
-  }
-
   /** Gets the ServerView for the server given by its id */
-  getServerView(displayServerId: string): Promise<ServerView> {
-    const serverList =
-      this.shadowRoot.querySelector<OutlineServerList>('#serverView');
-    return serverList.getServerView(displayServerId);
+  async getServerView(displayServerId: string): Promise<ServerView> {
+    // Wait for the server list to be passed down to the list of server views.
+    await this.updateComplete;
+    return this.element<OutlineServerList>('serverView').getServerView(
+      displayServerId
+    );
   }
 
-  handleRegionSelected(e: CustomEvent) {
+  private handleRegionSelected(e: CustomEvent) {
     this.fire('SetUpDigitalOceanServerRequested', {
       region: e.detail.selectedLocation,
       metricsEnabled: e.detail.metricsEnabled,
     });
   }
 
-  handleSetUpGenericCloudProviderRequested() {
+  private handleSetUpGenericCloudProviderRequested() {
     this.handleManualServerSelected('generic');
   }
 
-  handleSetUpAwsRequested() {
+  private handleSetUpAwsRequested() {
     this.handleManualServerSelected('aws');
   }
 
-  handleSetUpGcpRequested() {
+  private handleSetUpGcpRequested() {
     this.handleManualServerSelected('gcp');
   }
 
-  handleManualServerSelected(cloudProvider: 'generic' | 'aws' | 'gcp') {
-    const manualEntry = this.$.manualEntry as OutlineManualServerEntry;
+  private handleManualServerSelected(cloudProvider: 'generic' | 'aws' | 'gcp') {
+    const manualEntry = this.getManualServerEntry();
     manualEntry.clear();
     manualEntry.cloudProvider = cloudProvider;
     this.currentPage = 'manualEntry';
   }
 
-  handleManualCancelled() {
+  private handleManualCancelled() {
     this.currentPage = 'intro';
   }
 
@@ -971,24 +1097,39 @@ export class AppRoot extends polymerElementWithLocalize {
 
   /**
    * Show a toast with a message
-   * @param duration in seconds
+   * @param duration in milliseconds
    */
   showToast(message: string, duration: number) {
-    const toast = this.$.toast as PaperToastElement;
-    toast.close();
+    this.closeError();
     // Defer in order to trigger the toast animation, otherwise the
     // update happens in place.
-    setTimeout(() => {
-      toast.show({
-        text: message,
-        duration,
-        noOverlap: true,
-      });
+    this.toastShowTimeout = window.setTimeout(() => {
+      this.toastMessage = message;
+      this.toastOpened = true;
+      // Show the toast as a popover, so that it is displayed above any dialog that is open.
+      const toast = this.element<HTMLElement>('toast');
+      if (toast.showPopover) {
+        if (toast.matches(':popover-open')) {
+          toast.hidePopover();
+        }
+        toast.showPopover();
+      }
+      if (Number.isFinite(duration)) {
+        this.toastTimeout = window.setTimeout(
+          () => this.closeError(),
+          duration
+        );
+      }
     }, 0);
   }
 
   closeError() {
-    (this.$.toast as PaperToastElement).close();
+    // A toast that is about to be shown is cancelled too. Otherwise its timer would later hide
+    // the toast that replaced it.
+    window.clearTimeout(this.toastShowTimeout);
+    window.clearTimeout(this.toastTimeout);
+    this.toastTimeout = null;
+    this.toastOpened = false;
   }
 
   /**
@@ -1024,72 +1165,67 @@ export class AppRoot extends polymerElementWithLocalize {
     });
   }
 
-  _hasManualServers(serverList: ServerListEntry[]) {
-    return serverList.filter(server => !server.accountId).length > 0;
+  private onTermsOfServiceAccepted() {
+    window.localStorage[TOS_ACK_LOCAL_STORAGE_KEY] = Date.now();
+    this.hasAcceptedTos = true;
   }
 
-  _userAcceptedTosChanged(userAcceptedTos: boolean) {
-    if (userAcceptedTos) {
-      window.localStorage[TOS_ACK_LOCAL_STORAGE_KEY] = Date.now();
-    }
-  }
-
-  _computeHasAcceptedTermsOfService(userAcceptedTos: boolean) {
-    return userAcceptedTos || !!window.localStorage[TOS_ACK_LOCAL_STORAGE_KEY];
-  }
-
-  _toggleAppDrawer() {
-    const drawerLayout = this.$.drawerLayout as AppDrawerLayoutElement;
-    const drawerNarrow = drawerLayout.narrow;
-    const forceNarrow = drawerLayout.forceNarrow;
-    if (drawerNarrow) {
-      if (forceNarrow) {
-        // The window width is below the responsive threshold. Do not force narrow mode.
-        drawerLayout.forceNarrow = false;
-      }
-      (this.$.appDrawer as AppDrawerElement).toggle();
+  private toggleAppDrawer() {
+    if (this.isNarrow) {
+      // Do not force narrow mode: if the window is wide enough, this expands the drawer.
+      this.forceNarrow = false;
+      // Otherwise the window width is below the responsive threshold, and the drawer is shown
+      // over the content.
+      this.drawerOpened = this.windowIsNarrow && !this.drawerOpened;
     } else {
-      // Forcing narrow mode when the window width is above the responsive threshold effectively
-      // collapses the drawer. Conversely, reverting force narrow expands the drawer.
-      drawerLayout.forceNarrow = !forceNarrow;
+      // Forcing narrow mode when the window width is above the responsive threshold collapses
+      // the drawer.
+      this.forceNarrow = true;
+      this.drawerOpened = false;
     }
   }
 
   maybeCloseDrawer() {
-    const drawerLayout = this.$.drawerLayout as AppDrawerLayoutElement;
-    if (drawerLayout.narrow || drawerLayout.forceNarrow) {
-      (this.$.appDrawer as AppDrawerElement).close();
-    }
+    this.drawerOpened = false;
   }
 
-  submitFeedbackTapped() {
-    (
-      this.shadowRoot.querySelector('#feedbackDialog') as OutlineFeedbackDialog
-    ).open();
+  private submitFeedbackTapped() {
+    void this.element<OutlineFeedbackDialog>('feedbackDialog').open();
     this.maybeCloseDrawer();
   }
 
-  aboutTapped() {
-    (this.$.aboutDialog as OutlineAboutDialog).open();
+  private aboutTapped() {
+    this.element<OutlineAboutDialog>('aboutDialog').open();
     this.maybeCloseDrawer();
   }
 
-  _digitalOceanSignOutTapped() {
+  private openMenu(menuId: string) {
+    const menu = this.element<Menu>(menuId);
+    menu.anchor = menu.parentElement;
+    menu.show();
+  }
+
+  private closeMenu(menuId: string) {
+    this.element<Menu>(menuId).close();
+  }
+
+  private digitalOceanSignOutTapped() {
     this.fire('DigitalOceanSignOutRequested');
   }
 
-  _gcpSignOutTapped() {
+  private gcpSignOutTapped() {
     this.fire('GcpSignOutRequested');
   }
 
   openManualInstallFeedback(prepopulatedMessage: string) {
-    (
-      this.shadowRoot.querySelector('#feedbackDialog') as OutlineFeedbackDialog
-    ).open(prepopulatedMessage, true);
+    void this.element<OutlineFeedbackDialog>('feedbackDialog').open(
+      prepopulatedMessage,
+      true
+    );
   }
 
   openShareDialog(accessKey: string) {
-    (this.$.shareDialog as OutlineShareDialog).open(accessKey);
+    this.element<OutlineShareDialog>('shareDialog').open(accessKey);
   }
 
   openPerKeyDataLimitDialog(
@@ -1098,18 +1234,14 @@ export class AppRoot extends polymerElementWithLocalize {
     onDataLimitSet: (dataLimitBytes: number) => Promise<boolean>,
     onDataLimitRemoved: () => Promise<boolean>
   ) {
-    // attach listeners here
-    (this.$.perKeyDataLimitDialog as OutlinePerKeyDataLimitDialog).open(
-      keyName,
-      activeDataLimitBytes,
-      onDataLimitSet,
-      onDataLimitRemoved
-    );
+    void this.element<OutlinePerKeyDataLimitDialog>(
+      'perKeyDataLimitDialog'
+    ).open(keyName, activeDataLimitBytes, onDataLimitSet, onDataLimitRemoved);
   }
 
   showMetricsDialogForNewServer() {
-    (
-      this.$.metricsDialog as OutlineMetricsOptionDialog
+    this.element<OutlineMetricsOptionDialog>(
+      'metricsDialog'
     ).showMetricsOptInDialog();
   }
 
@@ -1119,7 +1251,7 @@ export class AppRoot extends polymerElementWithLocalize {
     text: string,
     buttons: string[]
   ): Promise<number> {
-    return (this.$.modalDialog as OutlineModalDialog).open(
+    return this.element<OutlineModalDialog>('modalDialog').open(
       title,
       text,
       buttons
@@ -1127,14 +1259,14 @@ export class AppRoot extends polymerElementWithLocalize {
   }
 
   closeModalDialog() {
-    return (this.$.modalDialog as OutlineModalDialog).close();
+    return this.element<OutlineModalDialog>('modalDialog').close();
   }
 
-  showLicensesTapped() {
+  private showLicensesTapped() {
     const xhr = new XMLHttpRequest();
     xhr.onload = () => {
-      (this.$.licensesText as HTMLElement).innerText = xhr.responseText;
-      (this.$.licenses as PaperDialogElement).open();
+      this.element<HTMLElement>('licensesText').innerText = xhr.responseText;
+      this.element<HTMLDialogElement>('licenses').showModal();
     };
     xhr.onerror = () => {
       console.error('could not load license.txt');
@@ -1143,55 +1275,26 @@ export class AppRoot extends polymerElementWithLocalize {
     xhr.send();
   }
 
-  _computeShouldShowSideBar() {
-    const drawerNarrow = (this.$.drawerLayout as AppDrawerLayoutElement).narrow;
-    const drawerOpened = (this.$.appDrawer as AppDrawerElement).opened;
-    if (drawerOpened && drawerNarrow) {
-      this.shouldShowSideBar = false;
-    } else {
-      this.shouldShowSideBar = drawerNarrow;
+  private closeLicenses() {
+    this.element<HTMLDialogElement>('licenses').close();
+  }
+
+  private accountServers(account: AccountListEntry): ServerListEntry[] {
+    if (!account) {
+      return [];
     }
+    return this.serverList
+      .filter(server => server.accountId === account.id)
+      .sort(compareServersByName);
   }
 
-  _accountServerFilter(account: AccountListEntry) {
-    return (server: ServerListEntry) =>
-      account && server.accountId === account.id;
+  private get manualServers(): ServerListEntry[] {
+    return this.serverList
+      .filter(server => !server.accountId)
+      .sort(compareServersByName);
   }
 
-  _isServerManual(server: ServerListEntry) {
-    return !server.accountId;
-  }
-
-  _sortServersByName(a: ServerListEntry, b: ServerListEntry) {
-    const aName = a.name.toUpperCase();
-    const bName = b.name.toUpperCase();
-    if (aName < bName) {
-      return -1;
-    } else if (aName > bName) {
-      return 1;
-    }
-    return 0;
-  }
-
-  _computeServerClasses(selectedServerId: string, server: ServerListEntry) {
-    const serverClasses = [];
-    if (this._isServerSelected(selectedServerId, server)) {
-      serverClasses.push('selected');
-    }
-    if (!server.isSynced) {
-      serverClasses.push('syncing');
-    }
-    return serverClasses.join(' ');
-  }
-
-  _computeServerImage(selectedServerId: string, server: ServerListEntry) {
-    if (this._isServerSelected(selectedServerId, server)) {
-      return 'server-icon-selected.png';
-    }
-    return 'server-icon.png';
-  }
-
-  _getCloudId(accountId: string): DisplayCloudId {
+  private getCloudId(accountId: string): DisplayCloudId {
     // TODO: Replace separate account fields with a map.
     if (this.gcpAccount && accountId === this.gcpAccount.id) {
       return DisplayCloudId.GCP;
@@ -1204,22 +1307,22 @@ export class AppRoot extends polymerElementWithLocalize {
     return null;
   }
 
-  _serverViewList(serverList: ServerListEntry[]): ServerViewListEntry[] {
-    return serverList.map(entry => ({
+  private get serverViewList(): ServerViewListEntry[] {
+    return this.serverList.map(entry => ({
       id: entry.id,
       name: entry.name,
-      cloudId: this._getCloudId(entry.accountId),
+      cloudId: this.getCloudId(entry.accountId),
     }));
   }
 
-  _isServerSelected(selectedServerId: string, server: ServerListEntry) {
-    return !!selectedServerId && selectedServerId === server.id;
-  }
-
-  _showServer(event: Event & {model: {server: ServerListEntry}}) {
-    const server = event.model.server;
+  private showServer(server: ServerListEntry) {
     this.fire('ShowServerRequested', {displayServerId: server.id});
     this.maybeCloseDrawer();
   }
+
+  private fire(name: string, detail?: unknown) {
+    this.dispatchEvent(
+      new CustomEvent(name, {bubbles: true, composed: true, detail})
+    );
+  }
 }
-customElements.define(AppRoot.is, AppRoot);

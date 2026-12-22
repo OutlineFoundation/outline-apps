@@ -10,16 +10,16 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import '@polymer/polymer/polymer-legacy';
-import '@polymer/paper-dropdown-menu/paper-dropdown-menu';
-import '@polymer/paper-listbox/paper-listbox';
-import '@polymer/paper-item/paper-item';
-import '@polymer/iron-icon/iron-icon';
-import '@polymer/iron-icons/iron-icons';
-import './cloud-install-styles';
 
-import {html, PolymerElement} from '@polymer/polymer';
-import type {PolymerElementProperties} from '@polymer/polymer/interfaces';
+import '@material/mwc-list/mwc-list-item';
+import '@material/mwc-select';
+
+import type {Select} from '@material/mwc-select';
+
+import {css, html, LitElement} from 'lit';
+import {customElement, property} from 'lit/decorators.js';
+
+import {COMMON_STYLES} from './cloud-install-styles';
 
 export type LanguageDef = {
   id: string;
@@ -27,70 +27,74 @@ export type LanguageDef = {
   dir: 'ltr' | 'rtl';
 };
 
-export class OutlineLanguagePicker extends PolymerElement {
-  static get template() {
-    return html` <style include="cloud-install-styles"></style>
-      <style>
-        paper-dropdown-menu {
-          --paper-input-container-input: {
-            color: var(--medium-gray);
-            font-size: 14px;
-          };
+/**
+ * Lets the user choose the language of the app. Fires `SetLanguageRequested` with the
+ * `languageCode` and `languageDir` of the language chosen.
+ */
+@customElement('outline-language-picker')
+export class OutlineLanguagePicker extends LitElement {
+  @property({type: String}) selectedLanguage = '';
+  @property({type: Array}) languages: LanguageDef[] = [];
+
+  static get styles() {
+    return [
+      COMMON_STYLES,
+      css`
+        mwc-select {
+          --mdc-select-fill-color: transparent;
+          --mdc-select-ink-color: var(--medium-gray);
+          --mdc-select-dropdown-icon-color: var(--medium-gray);
+          --mdc-select-idle-line-color: var(--medium-gray);
+          --mdc-select-hover-line-color: var(--light-gray);
+          --mdc-typography-subtitle1-font-size: 14px;
+          width: 100%;
         }
-        .language-item {
-          display: flex;
-          cursor: pointer;
-          font-size: 16px;
-          padding-left: 24px;
-          --paper-item-selected: {
-            color: var(--primary-green);
-            font-weight: normal;
-          };
+        mwc-list-item {
+          --mdc-typography-subtitle1-font-size: 16px;
         }
-        .language-name {
-          flex-grow: 1;
+        mwc-list-item[selected] {
+          color: var(--primary-green);
         }
-      </style>
-      <paper-dropdown-menu no-label-float="" vertical-align="bottom">
-        <paper-listbox
-          slot="dropdown-content"
-          selected="{{selectedLanguage}}"
-          attr-for-selected="value"
-          on-selected-changed="_languageChanged"
-        >
-          <template is="dom-repeat" items="{{languages}}" as="lang">
-            <paper-item class="language-item" value="{{lang.id}}">
-              <span class="language-name">{{lang.name}}</span>
-              <iron-icon
-                icon="check"
-                hidden$="{{_shouldHideCheckmark(selectedLanguage, lang.id)}}"
-              ></iron-icon>
-            </paper-item>
-          </template>
-        </paper-listbox>
-      </paper-dropdown-menu>`;
+        /* The check mark is not an element, because mwc-select displays the text content of the
+           selected item. */
+        mwc-list-item[selected]::after {
+          content: 'check';
+          font-family: 'Material Icons';
+          font-size: 24px;
+          margin-inline-start: auto;
+          padding-inline-start: 16px;
+        }
+      `,
+    ];
   }
 
-  static get is() {
-    return 'outline-language-picker';
+  render() {
+    return html`
+      <mwc-select
+        fixedMenuPosition
+        naturalMenuWidth
+        .value=${this.selectedLanguage}
+        @selected=${this.languageChanged}
+      >
+        ${this.languages.map(
+          language =>
+            html`<mwc-list-item
+              value=${language.id}
+              ?selected=${language.id === this.selectedLanguage}
+            >
+              ${language.name}
+            </mwc-list-item>`
+        )}
+      </mwc-select>
+    `;
   }
 
-  static get properties(): PolymerElementProperties {
-    return {
-      selectedLanguage: {type: String},
-      languages: {type: Array},
-    };
-  }
-
-  selectedLanguage = '';
-  languages: LanguageDef[] = [];
-
-  _shouldHideCheckmark(language: string, languageCode: string) {
-    return language !== languageCode;
-  }
-
-  _languageChanged(event: CustomEvent) {
-    const languageCode = event.detail.value;
+  private languageChanged(event: Event) {
+    const languageCode = (event.target as Select).value;
+    // The event is also fired when the selected language is set from the property.
+    if (!languageCode || languageCode === this.selectedLanguage) {
+      return;
+    }
     const languageDir = this.languages.find(
       lang => lang.id === languageCode
     ).dir;
@@ -104,5 +108,3 @@ export class OutlineLanguagePicker extends PolymerElement {
     this.dispatchEvent(customEvent);
   }
 }
-
-customElements.define(OutlineLanguagePicker.is, OutlineLanguagePicker);

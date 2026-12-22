@@ -18,9 +18,15 @@ import {Surveys} from '../model/survey';
 
 export const DEFAULT_PROMPT_IMPRESSION_DELAY_MS = 3000;
 
+/** The dialog that surveys are presented in. */
+export interface SurveyView {
+  localize(messageId: string): string;
+  open(title: string, surveyLink: string): void;
+}
+
 export class OutlineSurveys implements Surveys {
   constructor(
-    private view: polymer.Base,
+    private view: SurveyView,
     private storage: Storage = localStorage,
     private promptImpressionDelayMs: number = DEFAULT_PROMPT_IMPRESSION_DELAY_MS,
     private dataLimitsAvailabilityDate?: Date

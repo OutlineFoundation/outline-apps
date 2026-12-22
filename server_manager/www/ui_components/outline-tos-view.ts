@@ -13,69 +13,90 @@
   See the License for the specific language governing permissions and
   limitations under the License.
 */
-import {Polymer} from '@polymer/polymer/lib/legacy/polymer-fn';
-import {html} from '@polymer/polymer/lib/utils/html-tag';
-Polymer({
-  _template: html`
-    <style include="cloud-install-styles"></style>
-    <style>
-      :host {
-        background-color: #263238;
-        height: 100%;
-        width: 100%;
-        position: absolute;
-        z-index: 1000;
-      }
-      .container {
-        height: 85%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      #logo {
-        width: 300px;
-        height: 300px;
-      }
-      #tos {
-        color: #fff;
-        padding: 24px;
-        text-align: center;
-      }
-      a {
-        color: var(--primary-green);
-      }
-      paper-button {
-        color: white;
-        margin-left: 12px;
-      }
-    </style>
-    <div class="container">
-      <img id="logo" src="images/tos-icon.png" />
-    </div>
-    <div id="tos">
-      <span
-        inner-h-t-m-l="[[localize('terms-of-service', 'openLink', '<a href=https://getoutline.org/policies/terms-of-service>', 'closeLink', '</a>')]]"
-      ></span>
-      <paper-button on-tap="acceptTermsOfService"
-        >[[localize('okay')]]</paper-button
-      >
-    </div>
-  `,
 
-  is: 'outline-tos-view',
+import '@material/mwc-button';
 
-  properties: {
-    hasAcceptedTermsOfService: {
-      type: Boolean,
-      value: false,
-      notify: true,
-    },
-    localize: {
-      type: Function,
-    },
-  },
+import {css, html, LitElement} from 'lit';
+import {customElement, property} from 'lit/decorators.js';
+import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 
-  acceptTermsOfService() {
-    this.hasAcceptedTermsOfService = true;
-  },
-});
+import {COMMON_STYLES} from './cloud-install-styles';
+import type {Localizer} from '../localization';
+
+/**
+ * Asks the user to accept the terms of service. Fires `TermsOfServiceAccepted` when they do.
+ */
+@customElement('outline-tos-view')
+export class OutlineTosView extends LitElement {
+  @property({attribute: false}) localize: Localizer;
+
+  static get styles() {
+    return [
+      COMMON_STYLES,
+      css`
+        :host {
+          background-color: #263238;
+          height: 100%;
+          width: 100%;
+          position: absolute;
+          z-index: 1000;
+        }
+        .container {
+          height: 85%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        #logo {
+          width: 300px;
+          height: 300px;
+        }
+        #tos {
+          align-items: center;
+          color: #fff;
+          display: flex;
+          justify-content: center;
+          padding: 24px;
+          text-align: center;
+        }
+        a {
+          color: var(--primary-green);
+        }
+        mwc-button {
+          --mdc-theme-primary: #fff;
+          margin-inline-start: 12px;
+        }
+      `,
+    ];
+  }
+
+  render() {
+    return html`
+      <div class="container">
+        <img id="logo" src="images/tos-icon.png" />
+      </div>
+      <div id="tos">
+        <span
+          >${unsafeHTML(
+            this.localize(
+              'terms-of-service',
+              'openLink',
+              '<a href=https://getoutline.org/policies/terms-of-service>',
+              'closeLink',
+              '</a>'
+            )
+          )}</span
+        >
+        <mwc-button @click=${this.acceptTermsOfService}
+          >${this.localize('okay')}</mwc-button
+        >
+      </div>
+    `;
+  }
+
+  private acceptTermsOfService() {
+    this.dispatchEvent(
+      new CustomEvent('TermsOfServiceAccepted', {bubbles: true, composed: true})
+    );
+  }
+}
