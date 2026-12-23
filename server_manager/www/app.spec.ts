@@ -18,6 +18,7 @@ import {App, LAST_DISPLAYED_SERVER_STORAGE_KEY} from './app';
 import {
   FakeCloudAccounts,
   FakeDigitalOceanAccount,
+  FakeManagedServer,
   FakeManualServerRepository,
   FakeManualServer,
 } from './testing/models';
@@ -259,6 +260,33 @@ describe('App', () => {
       expect(view.accessKeyData.length).toEqual(1);
       done();
     }, 100);
+  });
+
+  it('shows no transfer limit for hosts that do not have one', async () => {
+    // Google Cloud hosts don't report a monthly transfer limit.
+    class UnlimitedServer extends FakeManagedServer {
+      getHost() {
+        return {
+          ...super.getHost(),
+          getMonthlyOutboundTransferLimit: (): server.DataAmount => undefined,
+        };
+      }
+      getServerMetrics() {
+        return Promise.resolve({accessKeys: []});
+      }
+    }
+    const unlimitedServer = new UnlimitedServer('unlimited-server');
+    const account = new FakeDigitalOceanAccount();
+    spyOn(account, 'listServers').and.resolveTo([unlimitedServer]);
+    const appRoot = document.getElementById('appRoot') as AppRoot;
+    const app = createTestApp(appRoot, new FakeCloudAccounts(account));
+    await app.start();
+    app.showServer(unlimitedServer);
+    await flushPromises();
+
+    const view = await appRoot.getServerView(unlimitedServer.getId());
+    expect(view.selectedPage).toEqual('managementView');
+    expect(view.monthlyOutboundTransferBytes).toEqual(0);
   });
 
   it('shows progress screen once DigitalOcean droplets are created', async () => {
