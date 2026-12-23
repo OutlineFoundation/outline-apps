@@ -62,7 +62,24 @@ describe('getShellExportCommands', () => {
     };
     const serverName = 'Outline Server فرانكفورت';
     expect(getShellExportCommands(settings, serverName, false)).toEqual(
-      "export SB_METRICS_ENABLED='false'\nexport SB_DEFAULT_SERVER_NAME=\"$(printf 'Outline Server \\u0641\\u0631\\u0627\\u0646\\u0643\\u0641\\u0648\\u0631\\u062a')\"\n"
+      "export SB_METRICS_ENABLED='false'\nexport SB_DEFAULT_SERVER_NAME=\"$(printf 'Outline Server \\331\\201\\330\\261\\330\\247\\331\\206\\331\\203\\331\\201\\331\\210\\330\\261\\330\\252')\"\n"
+    );
+  });
+
+  it('escapes shell and printf metacharacters in the server name', () => {
+    const settings: ShadowboxSettings = {imageId: '', metricsUrl: null};
+    const exportedName = (serverName: string) =>
+      getShellExportCommands(settings, serverName, false).split('\n')[1];
+
+    // The Catalan server name.
+    expect(exportedName("Servidor d'Outline a Amsterdam")).toEqual(
+      'export SB_DEFAULT_SERVER_NAME="$(printf \'Servidor d\\047Outline a Amsterdam\')"'
+    );
+    expect(exportedName('\\%"$`\n')).toEqual(
+      'export SB_DEFAULT_SERVER_NAME="$(printf \'\\134\\045\\042\\044\\140\\012\')"'
+    );
+    expect(exportedName('🚀')).toEqual(
+      'export SB_DEFAULT_SERVER_NAME="$(printf \'\\360\\237\\232\\200\')"'
     );
   });
 });
