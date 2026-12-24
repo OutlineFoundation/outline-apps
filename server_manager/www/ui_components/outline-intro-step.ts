@@ -405,8 +405,10 @@ Polymer({
     </style>
 
     <outline-step-view>
-      <span slot="step-title">[[localize('setup-title')]]</span>
-      <span slot="step-description">[[localize('setup-description')]]</span>
+      <span slot="step-title">[[_setupTitle(isMobile, localize)]]</span>
+      <span slot="step-description"
+        >[[_setupDescription(isMobile, localize)]]</span
+      >
 
       <div class="container">
         ${DO_CARD_HTML} ${GCP_CARD_HTML} ${GCP_LEGACY_CARD_HTML}
@@ -461,6 +463,19 @@ Polymer({
 
   _hideGcpLegacy(isMobile: boolean, gcpAccountName: string) {
     return isMobile || this._showNewGcpFlow(gcpAccountName);
+  },
+
+  _setupTitle(isMobile: boolean, localize: (messageId: string) => string) {
+    return localize(isMobile ? 'setup-title-mobile' : 'setup-title');
+  },
+
+  _setupDescription(
+    isMobile: boolean,
+    localize: (messageId: string) => string
+  ) {
+    return localize(
+      isMobile ? 'setup-description-mobile' : 'setup-description'
+    );
   },
 
   connectToDigitalOceanTapped() {
