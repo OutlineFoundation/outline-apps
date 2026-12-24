@@ -210,6 +210,26 @@
     "description": "The text for a main menu item that takes the user to a webpage explaining the application's data collection policies.",
     "message": "Data collection"
   },
+  "data_sharing_continue": {
+    "description": "The text of the button that closes the data sharing dialog shown when the app is first opened. Pressing it saves the user's choice.",
+    "message": "Continue"
+  },
+  "data_sharing_enable": {
+    "description": "The label of a switch that turns the sharing of anonymous statistics on or off. It appears in the data sharing dialog shown when the app is first opened, and on the data sharing page.",
+    "message": "Share anonymous statistics"
+  },
+  "data_sharing_page_title": {
+    "description": "The title of the page where the user chooses whether to share anonymous statistics. It is also the text of the main menu item that opens this page.",
+    "message": "Data sharing"
+  },
+  "data_sharing_text": {
+    "description": "An explanation of the anonymous statistics the app can share, shown above the 'data_sharing_enable' switch. The words 'Data sharing' refer to the main menu item and must match the translation of 'data_sharing_page_title'.",
+    "message": "Outline can share anonymous statistics about how the app is used and why connections fail. The statistics never include your IP address, server addresses, access keys or personal information. You can change this at any time under Data sharing in the menu."
+  },
+  "data_sharing_title": {
+    "description": "The title of a dialog shown when the app is first opened, asking the user whether to share anonymous statistics.",
+    "message": "Help improve Outline"
+  },
   "disconnect_button_label": {
     "description": "A text button on a particular server to disconnect from that server.",
     "message": "Disconnect"

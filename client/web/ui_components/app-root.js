@@ -51,6 +51,8 @@ import '../views/root_view/auto_connect_dialog';
 // eslint-disable-next-line n/no-missing-import
 import '../views/root_view/privacy_acknowledgement_dialog';
 // eslint-disable-next-line n/no-missing-import
+import '../views/root_view/data_sharing_dialog';
+// eslint-disable-next-line n/no-missing-import
 import '../views/root_view/error_details_dialog';
 // eslint-disable-next-line n/no-missing-import
 import '../views/servers_view';
@@ -62,6 +64,8 @@ import '../views/root_view/root_header';
 import '../views/root_view/root_navigation';
 // eslint-disable-next-line n/no-missing-import
 import '../views/appearance_view';
+// eslint-disable-next-line n/no-missing-import
+import '../views/data_sharing_view';
 // eslint-disable-next-line n/no-missing-import
 import * as i18n from '@outline/infrastructure/i18n';
 import {AppLocalizeBehavior} from '@polymer/app-localize-behavior/app-localize-behavior.js';
@@ -376,6 +380,12 @@ export class AppRoot extends mixinBehaviors(
             selected-appearance="[[selectedAppearance]]"
             localize="[[localize]]"
           ></appearance-view>
+          <data-sharing-view
+            name="data-sharing"
+            id="dataSharingView"
+            enabled="[[metricsEnabled]]"
+            localize="[[localize]]"
+          ></data-sharing-view>
         </iron-pages>
       </div>
 
@@ -408,6 +418,11 @@ export class AppRoot extends mixinBehaviors(
         id="autoConnectDialog"
         localize="[[localize]]"
       ></auto-connect-dialog>
+
+      <data-sharing-dialog
+        id="dataSharingDialog"
+        localize="[[localize]]"
+      ></data-sharing-dialog>
 
       <paper-toast id="toast" class="fit-bottom" no-cancel-on-esc-key="">
         <paper-button
@@ -610,6 +625,12 @@ export class AppRoot extends mixinBehaviors(
       },
       selectedAppearance: {
         type: String,
+      },
+      // Whether the user shares anonymous statistics, shown on the data
+      // sharing page.
+      metricsEnabled: {
+        type: Boolean,
+        value: false,
       },
       darkMode: {
         type: Boolean,
