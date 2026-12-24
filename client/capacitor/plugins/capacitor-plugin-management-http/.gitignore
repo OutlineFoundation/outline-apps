@@ -1,0 +1,8 @@
+# Compiled output — regenerate with `npm run build`
+/dist/
+
+# Dependencies
+/node_modules/
+
+# Xcode SwiftPM local state
+/.swiftpm/

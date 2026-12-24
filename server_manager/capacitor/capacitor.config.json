@@ -1,0 +1,18 @@
+{
+    "appId": "com.chuanbei.outlinemanager",
+    "appName": "Outline Manager",
+    "webDir": "www",
+    "bundledWebRuntime": false,
+    "server": {
+        "iosScheme": "app"
+    },
+    "ios": {
+        "path": "apple",
+        "contentInset": "never",
+        "limitsNavigationsToAppBoundDomains": false,
+        "scrollEnabled": true
+    },
+    "android": {
+        "path": "android"
+    }
+}
