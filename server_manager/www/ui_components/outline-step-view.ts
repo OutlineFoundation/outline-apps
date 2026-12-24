@@ -56,8 +56,9 @@ Polymer({
         justify-content: flex-end;
         flex: 1;
       }
-      @media (max-width: 599px) {
+      @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
         .step-container {
+          background-color: var(--outline-background);
           padding: 24px 16px;
         }
         .step-header {

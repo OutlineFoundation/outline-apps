@@ -129,7 +129,7 @@ export class ServerView extends DirMixin(PolymerElement) {
         .server-name h3 {
           font-size: 36px;
           font-weight: 400;
-          color: #ffffff;
+          color: var(--strong-text-color);
           flex: 11;
           margin: 0 0 6px 0;
         }
@@ -303,7 +303,7 @@ export class ServerView extends DirMixin(PolymerElement) {
           --mdc-linear-progress-buffer-color: var(--primary-green);
         }
 
-        @media (max-width: 599px) {
+        @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
           #managementView,
           #connectingView,
           #unreachableView {
@@ -319,6 +319,12 @@ export class ServerView extends DirMixin(PolymerElement) {
           }
           .access-key-row {
             padding: 24px 16px;
+          }
+          .connections-container {
+            background: none;
+          }
+          .metrics-loading-container {
+            background: var(--outline-card-background);
           }
         }
       </style>

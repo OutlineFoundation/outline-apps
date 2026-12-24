@@ -48,7 +48,7 @@ Polymer({
         color: white;
         margin-left: 12px;
       }
-      @media (max-width: 599px) {
+      @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
         #logo {
           width: 200px;
           height: auto;

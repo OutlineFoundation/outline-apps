@@ -194,7 +194,16 @@ Polymer({
       #aws-logo {
         vertical-align: top;
       }
-      @media (max-width: 599px) {
+      @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+        .card {
+          border-radius: var(--outline-corner);
+          box-shadow: var(--outline-elevation);
+          overflow: hidden;
+        }
+        .stepcircle {
+          background-color: var(--outline-dark-primary);
+          color: var(--outline-white);
+        }
         .section {
           padding: 16px;
         }

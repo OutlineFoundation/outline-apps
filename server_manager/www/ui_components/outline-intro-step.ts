@@ -402,9 +402,14 @@ Polymer({
         background-color: inherit;
         color: var(--light-gray);
       }
-      @media (max-width: 599px) {
+      @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+        .card-footer paper-button {
+          color: var(--outline-primary);
+        }
         .card {
           box-sizing: border-box;
+          border-radius: var(--outline-corner);
+          box-shadow: var(--outline-elevation);
           flex-basis: 100%;
           height: auto;
           margin-right: 0;

@@ -126,7 +126,7 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
           color: #fff;
         }
 
-        @media (max-width: 599px) {
+        @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
           #menuSection {
             padding: 0 24px;
           }

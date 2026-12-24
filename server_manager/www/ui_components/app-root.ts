@@ -42,6 +42,10 @@ import './outline-region-picker-step';
 import './outline-server-list';
 import './outline-tos-view';
 
+import '../views/language_view';
+import '../views/root_view/root_header';
+import '../views/root_view/root_navigation';
+
 import './if_messages';
 
 import type {AppDrawerElement} from '@polymer/app-layout/app-drawer/app-drawer';
@@ -74,6 +78,7 @@ import type {ServerView} from './outline-server-view';
 import type {OutlineShareDialog} from './outline-share-dialog';
 import {DONATE_URL} from '../donate';
 import type {GcpCreateServerApp} from '../outline-gcp-create-server-app';
+import type {RootNavigation} from '../views/root_view/root_navigation';
 
 const TOS_ACK_LOCAL_STORAGE_KEY = 'tos-ack';
 
@@ -125,7 +130,8 @@ export class AppRoot extends polymerElementWithLocalize {
         top: 0;
         z-index: 1;
       }
-      #mobileHeader {
+      root-header,
+      root-navigation {
         display: none;
       }
       /* Large display desktops */
@@ -397,38 +403,33 @@ export class AppRoot extends polymerElementWithLocalize {
       /* Phones. The desktop window cannot be made this narrow. As in the Outline
          client, a header bar replaces the side bar so that the content gets the
          full width. */
-      @media (max-width: 599px) {
+      @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
         #sideBar {
           display: none;
         }
-        #mobileHeader {
-          align-items: center;
-          background-color: var(--background-color);
-          border-bottom: 1px solid var(--border-color);
-          box-sizing: border-box;
-          color: var(--light-gray);
-          display: flex;
-          height: var(--mobile-header-height);
-          justify-content: space-between;
+        root-header {
+          display: block;
           left: 0;
-          padding: env(safe-area-inset-top, 0px) 16px 0 16px;
           position: fixed;
           right: 0;
           top: var(--mobile-header-offset, 0px);
           z-index: 2;
         }
-        #mobileHeader img {
-          height: 16px;
+        root-navigation {
+          display: block;
+          position: relative;
+          z-index: 3;
         }
         .app-container {
-          margin-left: 0;
-          margin-right: 0;
+          margin-left: env(safe-area-inset-left, 0px);
+          margin-right: env(safe-area-inset-right, 0px);
           padding-top: var(--mobile-header-height);
         }
         #toast {
           box-sizing: border-box;
           margin-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
           max-width: calc(100vw - 24px);
+          --paper-toast-background-color: var(--outline-dark-primary);
         }
       }
     </style>
@@ -508,11 +509,7 @@ export class AppRoot extends polymerElementWithLocalize {
         </app-drawer>
 
         <app-header-layout>
-          <header id="mobileHeader">
-            <paper-icon-button icon="menu" on-click="_toggleAppDrawer"></paper-icon-button>
-            <img src="images/outline-manager-logo.svg">
-            <paper-icon-button icon="add" title\$="[[localize('servers-add')]]" on-click="showIntro"></paper-icon-button>
-          </header>
+          <root-header title\$="[[_computePageTitle(currentPage, _languageName)]]" show-back-button="[[_computeShouldShowBackButton(currentPage)]]" show-add-button="[[!_computeShouldShowBackButton(currentPage)]]"></root-header>
           <div class="app-container">
             <iron-pages attr-for-selected="id" selected="{{ currentPage }}">
               <outline-intro-step id="intro" digital-ocean-account-name="{{digitalOceanAccount.name}}" gcp-account-name="{{gcpAccount.name}}" localize="[[localize]]"></outline-intro-step>
@@ -523,11 +520,14 @@ export class AppRoot extends polymerElementWithLocalize {
               <!-- TODO: Move to a new outline-do-oauth-step. -->
               <outline-region-picker-step id="regionPicker" localize="[[localize]]" language="[[language]]"></outline-region-picker-step>
               <outline-server-list id="serverView" server-list="[[_serverViewList(serverList)]]" selected-server-id="[[selectedServerId]]" language="[[language]]" localize="[[localize]]" feature-flags="[[featureFlags]]" donate-url="[[donateUrl]]" show-donate-banner="[[showDonateBanner]]"></outline-server-list>
+              <language-view id="languageView" selected-language-id="[[language]]" languages="[[supportedLanguages]]"></language-view>
               </div>
             </iron-pages>
           </div>
         </app-header-layout>
       </app-drawer-layout>
+
+      <root-navigation id="rootNavigation" localize="[[localize]]" servers="[[serverList]]" selected-server-id="[[selectedServerId]]" language-name="[[_languageName]]" data-collection-page-url="https://getoutline.org/policies/data-collection" donate-url="[[donateUrl]]"></root-navigation>
 
       <!-- Side bar -->
       <app-drawer id="sideBar" opened\$="[[shouldShowSideBar]]" persistent="">
@@ -815,6 +815,10 @@ export class AppRoot extends polymerElementWithLocalize {
         type: String,
         observer: '_currentPageChanged',
       },
+      _languageName: {
+        type: String,
+        computed: '_computeLanguageName(language, supportedLanguages)',
+      },
       shouldShowSideBar: {type: Boolean},
       showManagerResourcesLink: {type: Boolean},
       featureFlags: {
@@ -854,6 +858,21 @@ export class AppRoot extends polymerElementWithLocalize {
       'ManualServerEntryCancelled',
       this.handleManualCancelled
     );
+
+    this.addEventListener('ShowNavigation', () => this.setNavigationOpen(true));
+    this.addEventListener('HideNavigation', () =>
+      this.setNavigationOpen(false)
+    );
+    this.addEventListener('ShowServerRequested', () =>
+      this.setNavigationOpen(false)
+    );
+    this.addEventListener('ShowAddServerDialog', this.showIntro);
+    this.addEventListener('ChangePage', this.handleChangePage);
+    this.addEventListener('SetLanguageRequested', () => {
+      if (this.currentPage === 'languageView') {
+        this.changeToDefaultPage();
+      }
+    });
 
     // When the on-screen keyboard opens, iOS pans the page up inside the
     // WebView, which would take the fixed header under the status bar.
@@ -927,6 +946,7 @@ export class AppRoot extends polymerElementWithLocalize {
     const alignDir = direction === 'ltr' ? 'left' : 'right';
     (this.$.appDrawer as AppDrawerElement).align = alignDir;
     (this.$.sideBar as AppDrawerElement).align = alignDir;
+    (this.$.rootNavigation as RootNavigation).align = alignDir;
     this.language = language;
 
     this.showManagerResourcesLink = this.hasTranslation('manager-resources');
@@ -950,6 +970,49 @@ export class AppRoot extends polymerElementWithLocalize {
     this.maybeCloseDrawer();
     this.selectedServerId = '';
     this.currentPage = 'intro';
+  }
+
+  private setNavigationOpen(open: boolean) {
+    (this.$.rootNavigation as RootNavigation).open = open;
+  }
+
+  private changeToDefaultPage() {
+    this.currentPage = this.selectedServerId ? 'serverView' : 'intro';
+  }
+
+  /** Handles the page changes requested by root-header and root-navigation. */
+  handleChangePage(event: CustomEvent) {
+    this.setNavigationOpen(false);
+    switch (event.detail.page) {
+      case 'home':
+        this.changeToDefaultPage();
+        break;
+      case 'contact':
+        this.submitFeedbackTapped();
+        break;
+      case 'about':
+        this.aboutTapped();
+        break;
+      case 'language':
+        this.currentPage = 'languageView';
+        window.scrollTo(0, 0);
+        break;
+      case 'licenses':
+        this.showLicensesTapped();
+        break;
+    }
+  }
+
+  _computeLanguageName(language: string, supportedLanguages: LanguageDef[]) {
+    return supportedLanguages?.find(({id}) => id === language)?.name ?? '';
+  }
+
+  _computeShouldShowBackButton(currentPage: string) {
+    return currentPage === 'languageView';
+  }
+
+  _computePageTitle(currentPage: string, languageName: string) {
+    return currentPage === 'languageView' ? languageName : '';
   }
 
   getDigitalOceanOauthFlow(onCancel: () => void): OutlineDoOauthStep {

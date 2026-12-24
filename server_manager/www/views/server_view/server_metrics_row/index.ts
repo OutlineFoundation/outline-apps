@@ -101,6 +101,19 @@ export class ServerMetricsRow extends LitElement {
         minmax(var(--server-metrics-row-subcards-min-width), 1fr)
       );
     }
+
+    @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+      :host {
+        --server-metrics-row-background: var(--outline-card-background);
+        --server-metrics-row-font-family: var(--outline-font-family);
+        --server-metrics-row-text-color: var(--outline-text-color);
+        --server-metrics-row-footer-top-border: var(--outline-hairline);
+        border-radius: var(--outline-corner);
+        box-shadow: var(--outline-elevation);
+        display: block;
+        overflow: hidden;
+      }
+    }
   `;
 
   render() {
