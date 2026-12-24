@@ -21,10 +21,13 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
+	"net/netip"
+	"sync/atomic"
 	"time"
 
-	"localhost/client/go/outline/platerrors"
+	"golang.getoutline.org/sdk/network/packetrelay"
 	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/outline/platerrors"
 )
 
 // TODO: make these values configurable by exposing a struct with the connectivity methods.
@@ -50,70 +53,52 @@ var testTCPURLs = []string{
 	"http://www.google.com/generate_204",
 }
 
-// CheckTCPAndUDPConnectivity checks whether the given `tcp` and `udp` clients can relay traffic.
-//
-// It parallelizes the execution of TCP and UDP checks, and returns a TCP error and a UDP error.
-// A nil error indicates successful connectivity for the corresponding protocol.
-//
-// Deprecated: Use CheckTCPConnectivity and CheckUDPConnectivity instead.
-func CheckTCPAndUDPConnectivity(
-	tcp transport.StreamDialer, udp transport.PacketListener,
-) (tcpErr error, udpErr error) {
-	// Start asynchronous UDP support check.
-	udpErrChan := make(chan error)
-	go func() { udpErrChan <- CheckUDPConnectivity(udp) }()
-
-	tcpErr = CheckTCPConnectivityWithHTTP(tcpTimeout, tcp, testTCPURLs)
-	udpErr = <-udpErrChan
-	return
-}
-
 // CheckTCPConnectivity checks whether the given StreamDialer can relay traffic.
 func CheckTCPConnectivity(sd transport.StreamDialer) error {
 	return CheckTCPConnectivityWithHTTP(tcpTimeout, sd, testTCPURLs)
 }
 
-// CheckUDPConnectivity checks whether the given PacketListener can relay traffic.
-func CheckUDPConnectivity(pl transport.PacketListener) error {
-	resolverAddr := &net.UDPAddr{IP: net.ParseIP(testDNSServerIP), Port: testDNSServerPort}
-	return CheckUDPConnectivityWithDNS(pl, resolverAddr)
+// CheckUDPRelayConnectivity sends a DNS query through the configured relay.
+// Only a reply from the probe resolver establishes UDP connectivity.
+func CheckUDPRelayConnectivity(relay packetrelay.PacketRelay) error {
+	resolver := netip.AddrPortFrom(netip.MustParseAddr(testDNSServerIP), testDNSServerPort)
+	probe, err := packetrelay.NewTimeoutPacketRelay(relay, udpTimeout)
+	if err != nil {
+		return err
+	}
+	for range udpMaxRetryAttempts {
+		sender, receiver, err := probe.NewAssociation()
+		if err != nil {
+			return platerrors.PlatformError{
+				Code:    platerrors.ProxyServerUDPUnsupported,
+				Message: "failed to open UDP probe association",
+				Cause:   platerrors.ToPlatformError(err),
+			}
+		}
+		reply := dnsProbeReply{resolver: resolver, sender: sender}
+		if err := sender.SendPacket(getDNSRequest(), resolver); err == nil {
+			_ = receiver.ReceivePackets(&reply)
+		}
+		_ = sender.Close()
+		if reply.received.Load() {
+			return nil
+		}
+	}
+	return platerrors.PlatformError{Code: platerrors.ProxyServerUDPUnsupported, Message: "UDP connectivity check timed out"}
 }
 
-// CheckUDPConnectivityWithDNS determines whether the Outline proxy represented by `client` and
-// the network support UDP traffic by issuing a DNS query though a resolver at `resolverAddr`.
-// Returns nil on success or an error on failure.
-func CheckUDPConnectivityWithDNS(client transport.PacketListener, resolverAddr net.Addr) error {
-	conn, err := client.ListenPacket(context.Background())
-	if err != nil {
-		return platerrors.PlatformError{
-			Code:    platerrors.ProxyServerUDPUnsupported,
-			Message: "failed to listen for UDP packets",
-			Cause:   platerrors.ToPlatformError(err),
-		}
-	}
-	defer conn.Close()
+type dnsProbeReply struct {
+	resolver netip.AddrPort
+	sender   packetrelay.PacketSender
+	received atomic.Bool
+}
 
-	buf := make([]byte, bufferLength)
-	for attempt := 0; attempt < udpMaxRetryAttempts; attempt++ {
-		conn.SetDeadline(time.Now().Add(udpTimeout))
-		_, err := conn.WriteTo(getDNSRequest(), resolverAddr)
-		if err != nil {
-			continue
-		}
-		n, addr, err := conn.ReadFrom(buf)
-		if n == 0 && err != nil {
-			continue
-		}
-		if addr.String() != resolverAddr.String() {
-			continue // Ensure we got a response from the resolver.
-		}
-		return nil
+func (r *dnsProbeReply) HandlePacket(p []byte, source netip.AddrPort) error {
+	if len(p) > 0 && source.Addr().Unmap() == r.resolver.Addr() && source.Port() == r.resolver.Port() {
+		r.received.Store(true)
+		return r.sender.Close()
 	}
-
-	return platerrors.PlatformError{
-		Code:    platerrors.ProxyServerUDPUnsupported,
-		Message: "UDP connectivity check timed out",
-	}
+	return nil
 }
 
 func getDNSRequest() []byte {
