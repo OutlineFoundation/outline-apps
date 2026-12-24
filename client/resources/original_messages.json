@@ -108,6 +108,10 @@
     "desciption": "The text on a button to confirm the current operation.",
     "message": "Confirm"
   },
+  "back_button_label": {
+    "description": "Accessibility label (read by screen readers such as VoiceOver) for the header button that returns to the previous screen.",
+    "message": "Back"
+  },
   "connect_button_label": {
     "description": "A text button on a particular server to connect to that server",
     "message": "Connect"
@@ -131,6 +135,10 @@
   "contact_view_exit_billing": {
     "description": "Message shown to users who are trying to contact support about an unsupported issue.",
     "message": "The Outline team does not collect payment. Please contact the person who gave you the access key to address this issue."
+  },
+  "connection_info_button_label": {
+    "description": "Accessibility label (read by screen readers such as VoiceOver) for the button on a server card that opens information about the connection's level of protection.",
+    "message": "Connection information"
   },
   "contact_view_exit_cannot_add_server": {
     "description": "Message shown to users who are trying to contact support about an unsupported issue.",
@@ -481,6 +489,10 @@
       }
     }
   },
+  "menu_button_label": {
+    "description": "Accessibility label (read by screen readers such as VoiceOver) for the header button that opens the main navigation menu.",
+    "message": "Menu"
+  },
   "server_add": {
     "description": "Text button for the user to add the access information another server to the application.",
     "message": "Add server"
@@ -658,6 +670,10 @@
   "server_proxyless_info_dialog_title": {
     "description": "The title of a dialog box explaining what 'Proxyless Access' means for a server connection.",
     "message": "Limited Protection: Proxyless Access Information"
+  },
+  "server_options_button_label": {
+    "description": "Accessibility label (read by screen readers such as VoiceOver) for the button on a server card that opens options such as rename and forget.",
+    "message": "Server options"
   },
   "server_rename": {
     "description": "The text of an option displayed in a server card's options menu to tell the application to display a different name for the server.",
