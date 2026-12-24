@@ -19,6 +19,7 @@ import {html} from 'lit';
 
 import './index';
 import {ServerCard} from './index';
+import './legacy';
 import {ServerConnectionType} from '..';
 import {localize} from '../../../../testing/localize';
 import {ServerConnectionState} from '../../server_connection_indicator';
@@ -48,5 +49,17 @@ export const Example = ({server, basicAccess}: ServerCard) => html`
       .server=${server}
       ?basicAccess=${basicAccess}
     ></server-card>
+  </div>
+`;
+
+export const HeroCard = ({server}: ServerCard) => html`
+  <div style="width: 320px; height: 360px;">
+    <server-hero-card .localize=${localize} .server=${server}></server-hero-card>
+  </div>
+`;
+
+export const RowCard = ({server}: ServerCard) => html`
+  <div style="width: 360px; height: 96px;">
+    <server-row-card .localize=${localize} .server=${server}></server-row-card>
   </div>
 `;

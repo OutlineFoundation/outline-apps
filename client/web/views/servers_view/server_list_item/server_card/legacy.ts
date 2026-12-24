@@ -395,19 +395,11 @@ export class ServerHeroCard
   ];
 
   render() {
-    const {elements, dispatchers, messages} = getSharedComponents(this);
+    const {elements, dispatchers} = getSharedComponents(this);
 
     const connectionStatusText = this.localize(
       `${this.server.connectionState}-server-state`
     );
-    const connectToggleKeyboardDispatcher = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-
-      if (event.key === 'Enter') {
-        dispatchers.connectToggle();
-      }
-    };
 
     return html`
       <div class="card">
@@ -416,19 +408,21 @@ export class ServerHeroCard
         </div>
         ${elements.menuButton}
         <div class="card-connection-button-container">
+          <!--
+            The connection indicator is a decorative visualization of the
+            connection state. It is hidden from assistive technology and is not
+            a focusable control: the labeled "Connect"/"Disconnect" button in
+            the footer is the accessible, keyboard- and VoiceOver-operable
+            control. A pointer click on the indicator is kept as a convenience
+            affordance for sighted users. See issue #2670.
+          -->
           <server-connection-indicator
             @click="${!this.server.errorMessageId && dispatchers.connectToggle}"
-            @keydown="${connectToggleKeyboardDispatcher}"
             connection-state="${this.server.connectionState}"
             ?darkMode="${this.darkMode}"
-            id="${messages.connectButton}"
-            role="button"
-            tabindex="0"
-            title="${connectionStatusText}"
+            aria-hidden="true"
           ></server-connection-indicator>
-          <label class="card-connection-label" for="${messages.connectButton}">
-            ${connectionStatusText}
-          </label>
+          <label class="card-connection-label">${connectionStatusText}</label>
         </div>
         ${elements.footer}
       </div>
