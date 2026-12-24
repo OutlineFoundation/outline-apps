@@ -22,6 +22,8 @@ import './style.css';
 import {Polymer} from '@polymer/polymer/lib/legacy/polymer-fn';
 import {html} from '@polymer/polymer/lib/utils/html-tag';
 
+import {isCapacitorNative} from '../environment';
+
 const DO_CARD_HTML = html`
   <style>
     :host {
@@ -52,7 +54,12 @@ const DO_CARD_HTML = html`
       background: rgba(28, 103, 189, 0.92);
     }
   </style>
-  <div id="digital-ocean" class="card" on-tap="connectToDigitalOceanTapped">
+  <div
+    id="digital-ocean"
+    class="card"
+    on-tap="connectToDigitalOceanTapped"
+    hidden$="[[isMobile]]"
+  >
     <div class="card-header">
       <div
         class="tag"
@@ -131,7 +138,11 @@ const GCP_CARD_HTML = html`
       cursor: pointer;
     }
   </style>
-  <div id="gcp" class="card" hidden$="[[!_showNewGcpFlow(gcpAccountName)]]">
+  <div
+    id="gcp"
+    class="card"
+    hidden$="[[_hideGcpNew(isMobile, gcpAccountName)]]"
+  >
     <div class="card-header">
       <div class="tag" hidden$="[[_computeIsAccountConnected(gcpAccountName)]]">
         [[localize('setup-recommended')]]
@@ -189,7 +200,7 @@ const GCP_LEGACY_CARD_HTML = html`
     id="gcp"
     class="card"
     on-tap="setUpGcpAdvancedTapped"
-    hidden$="[[_showNewGcpFlow(gcpAccountName)]]"
+    hidden$="[[_hideGcpLegacy(isMobile, gcpAccountName)]]"
   >
     <div class="card-header">
       <div class="tag">[[localize('setup-advanced')]]</div>
@@ -226,7 +237,7 @@ const AWS_CARD_HTML = html`
       list-style-image: url('../images/check_orange_rtl.svg');
     }
   </style>
-  <div id="aws" class="card" on-tap="setUpAwsTapped">
+  <div id="aws" class="card" on-tap="setUpAwsTapped" hidden$="[[isMobile]]">
     <div class="card-header">
       <div class="tag">[[localize('setup-advanced')]]</div>
       <img src="images/aws-logo.svg" />
@@ -418,6 +429,12 @@ Polymer({
     localize: {
       type: Function,
     },
+    // On the native mobile (Capacitor) host we cannot run the cloud-provider
+    // create-server flows, so only the "connect anywhere" manual path is shown.
+    isMobile: {
+      type: Boolean,
+      value: () => isCapacitorNative(),
+    },
   },
 
   _openLinkFreeTier:
@@ -436,6 +453,14 @@ Polymer({
     return (
       outline.gcpAuthEnabled || this._computeIsAccountConnected(gcpAccountName)
     );
+  },
+
+  _hideGcpNew(isMobile: boolean, gcpAccountName: string) {
+    return isMobile || !this._showNewGcpFlow(gcpAccountName);
+  },
+
+  _hideGcpLegacy(isMobile: boolean, gcpAccountName: string) {
+    return isMobile || this._showNewGcpFlow(gcpAccountName);
   },
 
   connectToDigitalOceanTapped() {
