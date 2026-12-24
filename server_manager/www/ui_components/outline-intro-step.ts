@@ -402,6 +402,15 @@ Polymer({
         background-color: inherit;
         color: var(--light-gray);
       }
+      @media (max-width: 599px) {
+        .card {
+          box-sizing: border-box;
+          flex-basis: 100%;
+          height: auto;
+          margin-right: 0;
+          padding: 16px 16px 12px 16px;
+        }
+      }
     </style>
 
     <outline-step-view>

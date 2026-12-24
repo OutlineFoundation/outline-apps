@@ -125,6 +125,12 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
           background-color: var(--background-contrast-color);
           color: #fff;
         }
+
+        @media (max-width: 599px) {
+          #menuSection {
+            padding: 0 24px;
+          }
+        }
       `,
     ];
   }

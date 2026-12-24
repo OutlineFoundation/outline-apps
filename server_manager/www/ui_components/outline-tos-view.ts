@@ -48,6 +48,15 @@ Polymer({
         color: white;
         margin-left: 12px;
       }
+      @media (max-width: 599px) {
+        #logo {
+          width: 200px;
+          height: auto;
+        }
+        #tos {
+          padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+        }
+      }
     </style>
     <div class="container">
       <img id="logo" src="images/tos-icon.png" />

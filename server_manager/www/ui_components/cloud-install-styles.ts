@@ -128,6 +128,21 @@ styleElement.appendChild(
       margin: 56px 32px 32px 32px;
     }
 
+    /* Phones: the minimum width above is wider than the screen. */
+    @media (max-width: 599px) {
+      paper-dialog {
+        box-sizing: border-box;
+        /* paper-dialog sizes itself with inline styles. */
+        max-width: calc(100vw - 32px) !important;
+        min-width: 0;
+        margin: calc(16px + env(safe-area-inset-top, 0px)) 16px
+          calc(16px + env(safe-area-inset-bottom, 0px)) 16px;
+      }
+      paper-dialog paper-button {
+        padding: 1em;
+      }
+    }
+
     paper-dialog-scrollable {
       width: 100%;
       margin: 0;

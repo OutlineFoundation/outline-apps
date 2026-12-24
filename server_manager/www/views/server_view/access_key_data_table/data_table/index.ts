@@ -305,6 +305,14 @@ export class DataTable<T extends object> extends LitElement {
         display: flex;
       }
     }
+
+    /* Phones */
+    @media (max-width: 599px) {
+      :host {
+        --data-table-cell-padding: 0.5rem 1rem;
+        --data-table-collapsed-vertical-padding: 1rem;
+      }
+    }
   `;
 
   render() {

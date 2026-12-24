@@ -194,6 +194,32 @@ Polymer({
       #aws-logo {
         vertical-align: top;
       }
+      @media (max-width: 599px) {
+        .section {
+          padding: 16px;
+        }
+        .section-header {
+          padding: 0;
+        }
+        .section-content {
+          margin-left: 0;
+          margin-right: 0;
+          margin-top: 16px;
+          padding: 16px;
+        }
+        #button-row {
+          gap: 16px;
+          padding-bottom: 16px;
+          padding-left: 16px;
+          padding-right: 16px;
+        }
+        #cancelButton,
+        #doneButton {
+          flex: 1;
+          padding: 1em;
+          width: auto;
+        }
+      }
     </style>
     <outline-step-view>
       <span slot="step-title">[[localize('manual-server-title')]]</span>

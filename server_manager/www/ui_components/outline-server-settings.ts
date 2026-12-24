@@ -183,6 +183,31 @@ Polymer({
       .selection-container paper-checkbox {
         margin-right: 4px;
       }
+      @media (max-width: 599px) {
+        .setting {
+          padding: 16px;
+        }
+        .setting-icon,
+        img.setting-icon {
+          margin-right: 16px;
+        }
+        .setting > div {
+          min-width: 0;
+        }
+        .setting p,
+        #experiments p,
+        #data-limits-container .selection-container p,
+        paper-input:not([readonly]) {
+          width: 100%;
+        }
+        .selection-container {
+          gap: 16px;
+        }
+        .selection-container > paper-dropdown-menu {
+          flex: none;
+          width: 112px;
+        }
+      }
     </style>
     <div class="container">
       <div class="content">

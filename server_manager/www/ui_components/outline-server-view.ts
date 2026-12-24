@@ -302,6 +302,25 @@ export class ServerView extends DirMixin(PolymerElement) {
           --mdc-theme-primary: hsla(0, 0%, 46%, 1);
           --mdc-linear-progress-buffer-color: var(--primary-green);
         }
+
+        @media (max-width: 599px) {
+          #managementView,
+          #connectingView,
+          #unreachableView {
+            padding: 0 16px 16px 16px;
+          }
+          .server-name h3 {
+            font-size: 24px;
+            padding: 0;
+          }
+          .connecting-server,
+          .unreachable-server {
+            padding: 32px 16px;
+          }
+          .access-key-row {
+            padding: 24px 16px;
+          }
+        }
       </style>
 
       <div class="container">
@@ -920,6 +939,11 @@ export class ServerView extends DirMixin(PolymerElement) {
       const target =
         this.$[positionTargetId] ??
         this.$['pages'].querySelector(`#${positionTargetId}`);
+      // On small screens the target can be off screen, and the bubble with it.
+      const {top, bottom} = target.getBoundingClientRect();
+      if (top >= window.innerHeight || bottom <= 0) {
+        target.scrollIntoView({block: 'center'});
+      }
       helpBubble.show(target, arrowDirection, arrowAlignment);
       helpBubble.addEventListener('outline-help-bubble-dismissed', resolve);
     });

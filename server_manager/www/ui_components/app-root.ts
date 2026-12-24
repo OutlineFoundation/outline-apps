@@ -104,10 +104,29 @@ export class AppRoot extends polymerElementWithLocalize {
     <style include="cloud-install-styles"></style>
     <style>
       :host {
-        --side-bar-width: 48px;
+        /* The safe-area insets are 0 except where the WebView extends under the
+           status bar or a display cutout, i.e. on the mobile hosts. */
+        --side-bar-width: calc(48px + env(safe-area-inset-left, 0px));
+        --mobile-header-height: calc(64px + env(safe-area-inset-top, 0px));
       }
       .app-container {
         margin: 0 auto;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      /* Keeps scrolled content from showing through the status bar. */
+      .app-container::before {
+        background-color: var(--background-color);
+        content: '';
+        height: env(safe-area-inset-top, 0px);
+        left: 0;
+        position: fixed;
+        right: 0;
+        top: 0;
+        z-index: 1;
+      }
+      #mobileHeader {
+        display: none;
       }
       /* Large display desktops */
       @media (min-width: 1281px) {
@@ -141,6 +160,13 @@ export class AppRoot extends polymerElementWithLocalize {
         }
       }
       /* rtl:end:ignore */
+      #appDrawer {
+        /* 120px is app-drawer's own default, which offsets its overscroll area. */
+        --app-drawer-content-padding: calc(
+            120px + env(safe-area-inset-top, 0px)
+          )
+          0 calc(120px + env(safe-area-inset-bottom, 0px));
+      }
       #appDrawer > * {
         width: 100%;
       }
@@ -319,7 +345,10 @@ export class AppRoot extends polymerElementWithLocalize {
       }
       /* rtl:end:ignore */
       .side-bar-container {
+        box-sizing: border-box;
         height: 100%;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-left: env(safe-area-inset-left, 0px);
         text-align: center;
         color: var(--light-gray);
         display: flex;
@@ -361,7 +390,45 @@ export class AppRoot extends polymerElementWithLocalize {
       }
       @media (max-width: 1280px) {
         .app-container {
-          margin-left: 50px;
+          margin-left: calc(50px + env(safe-area-inset-left, 0px));
+          margin-right: env(safe-area-inset-right, 0px);
+        }
+      }
+      /* Phones. The desktop window cannot be made this narrow. As in the Outline
+         client, a header bar replaces the side bar so that the content gets the
+         full width. */
+      @media (max-width: 599px) {
+        #sideBar {
+          display: none;
+        }
+        #mobileHeader {
+          align-items: center;
+          background-color: var(--background-color);
+          border-bottom: 1px solid var(--border-color);
+          box-sizing: border-box;
+          color: var(--light-gray);
+          display: flex;
+          height: var(--mobile-header-height);
+          justify-content: space-between;
+          left: 0;
+          padding: env(safe-area-inset-top, 0px) 16px 0 16px;
+          position: fixed;
+          right: 0;
+          top: var(--mobile-header-offset, 0px);
+          z-index: 2;
+        }
+        #mobileHeader img {
+          height: 16px;
+        }
+        .app-container {
+          margin-left: 0;
+          margin-right: 0;
+          padding-top: var(--mobile-header-height);
+        }
+        #toast {
+          box-sizing: border-box;
+          margin-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+          max-width: calc(100vw - 24px);
         }
       }
     </style>
@@ -441,6 +508,11 @@ export class AppRoot extends polymerElementWithLocalize {
         </app-drawer>
 
         <app-header-layout>
+          <header id="mobileHeader">
+            <paper-icon-button icon="menu" on-click="_toggleAppDrawer"></paper-icon-button>
+            <img src="images/outline-manager-logo.svg">
+            <paper-icon-button icon="add" title\$="[[localize('servers-add')]]" on-click="showIntro"></paper-icon-button>
+          </header>
           <div class="app-container">
             <iron-pages attr-for-selected="id" selected="{{ currentPage }}">
               <outline-intro-step id="intro" digital-ocean-account-name="{{digitalOceanAccount.name}}" gcp-account-name="{{gcpAccount.name}}" localize="[[localize]]"></outline-intro-step>
@@ -782,6 +854,16 @@ export class AppRoot extends polymerElementWithLocalize {
       'ManualServerEntryCancelled',
       this.handleManualCancelled
     );
+
+    // When the on-screen keyboard opens, iOS pans the page up inside the
+    // WebView, which would take the fixed header under the status bar.
+    const keepHeaderInView = () => {
+      this.updateStyles({
+        '--mobile-header-offset': `${window.visualViewport.offsetTop}px`,
+      });
+    };
+    window.visualViewport?.addEventListener('resize', keepHeaderInView);
+    window.visualViewport?.addEventListener('scroll', keepHeaderInView);
   }
 
   /**
