@@ -52,6 +52,8 @@ import './if_messages';
 import type {AppDrawerElement} from '@polymer/app-layout/app-drawer/app-drawer';
 import type {AppDrawerLayoutElement} from '@polymer/app-layout/app-drawer-layout/app-drawer-layout';
 import {AppLocalizeBehavior} from '@polymer/app-localize-behavior/app-localize-behavior';
+import type {IronOverlayBehavior} from '@polymer/iron-overlay-behavior/iron-overlay-behavior';
+import {IronOverlayManager} from '@polymer/iron-overlay-behavior/iron-overlay-manager';
 import type {PaperDialogElement} from '@polymer/paper-dialog/paper-dialog';
 import type {PaperToastElement} from '@polymer/paper-toast/paper-toast';
 import type {PolymerElementProperties} from '@polymer/polymer/interfaces';
@@ -81,6 +83,13 @@ import {Appearance} from '../appearance';
 import {DONATE_URL} from '../donate';
 import type {GcpCreateServerApp} from '../outline-gcp-create-server-app';
 import type {RootNavigation} from '../views/root_view/root_navigation';
+
+declare module '@polymer/iron-overlay-behavior/iron-overlay-manager' {
+  // Missing from the package's own typings.
+  export const IronOverlayManager: {
+    currentOverlay(): Element | undefined;
+  };
+}
 
 const TOS_ACK_LOCAL_STORAGE_KEY = 'tos-ack';
 
@@ -842,6 +851,8 @@ export class AppRoot extends polymerElementWithLocalize {
   donateUrl = DONATE_URL;
   showDonateBanner = false;
   currentPage = 'intro';
+  // The server to return to when going back from the intro page.
+  private previousServerId = '';
   selectedAppearance = Appearance.SYSTEM;
   darkMode = false;
   shouldShowSideBar = false;
@@ -874,6 +885,14 @@ export class AppRoot extends polymerElementWithLocalize {
     this.addEventListener('SetLanguageRequested', () => {
       if (this.currentPage === 'languageView') {
         this.changeToDefaultPage();
+      }
+    });
+
+    // Sent by the Android host for the system back button. An event that is not
+    // cancelled lets the system leave the app.
+    document.addEventListener('backbutton', event => {
+      if (this.isConnected && this.goBack()) {
+        event.preventDefault();
       }
     });
 
@@ -971,8 +990,48 @@ export class AppRoot extends polymerElementWithLocalize {
 
   showIntro() {
     this.maybeCloseDrawer();
+    this.previousServerId = this.selectedServerId || this.previousServerId;
     this.selectedServerId = '';
     this.currentPage = 'intro';
+  }
+
+  /**
+   * Goes back one step: closes what is open on top, or returns to the previous
+   * page. Returns false if there is nothing to go back to.
+   */
+  private goBack(): boolean {
+    const overlay = IronOverlayManager.currentOverlay() as
+      | (HTMLElement & IronOverlayBehavior)
+      | undefined;
+    if (overlay) {
+      // These dialogs wait for an answer, so only their buttons close them.
+      const dialog = (overlay.getRootNode() as ShadowRoot).host;
+      if (dialog !== this.$.modalDialog && dialog !== this.$.metricsDialog) {
+        overlay.close();
+      }
+      return true;
+    }
+    if ((this.$.rootNavigation as RootNavigation).open) {
+      this.setNavigationOpen(false);
+      return true;
+    }
+    switch (this.currentPage) {
+      case 'languageView':
+      case 'appearanceView':
+        this.changeToDefaultPage();
+        return true;
+      case 'manualEntry':
+        this.handleManualCancelled();
+        return true;
+      case 'intro':
+        if (this.serverList.some(({id}) => id === this.previousServerId)) {
+          this.fire('ShowServerRequested', {
+            displayServerId: this.previousServerId,
+          });
+          return true;
+        }
+    }
+    return false;
   }
 
   private setNavigationOpen(open: boolean) {

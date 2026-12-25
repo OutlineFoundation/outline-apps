@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches the background of the page's title bar. -->
+    <color name="system_bar_background">#263238</color>
+</resources>

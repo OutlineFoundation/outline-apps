@@ -38,6 +38,82 @@ beforeEach(() => {
 });
 
 describe('App', () => {
+  describe('back button', () => {
+    // Returns whether the app handled the event.
+    const pressBack = () =>
+      !document.dispatchEvent(new Event('backbutton', {cancelable: true}));
+
+    // Dialogs register as open or closed on the next frame.
+    const nextFrame = () => new Promise(requestAnimationFrame);
+
+    const startAppWithServer = async () => {
+      const appRoot = document.getElementById('appRoot') as AppRoot;
+      const app = createTestApp(appRoot);
+      await app.start();
+      await app.createManualServer(
+        JSON.stringify({certSha256: 'cert', apiUrl: 'url'})
+      );
+      return appRoot;
+    };
+
+    it('leaves the app from the server page', async () => {
+      const appRoot = await startAppWithServer();
+      expect(pressBack()).toBeFalse();
+      expect(appRoot.currentPage).toEqual('serverView');
+    });
+
+    it('leaves the app from the intro page without servers', async () => {
+      const appRoot = document.getElementById('appRoot') as AppRoot;
+      await createTestApp(appRoot).start();
+      expect(pressBack()).toBeFalse();
+    });
+
+    it('returns from the appearance page to the server', async () => {
+      const appRoot = await startAppWithServer();
+      appRoot.currentPage = 'appearanceView';
+      expect(pressBack()).toBeTrue();
+      expect(appRoot.currentPage).toEqual('serverView');
+    });
+
+    it('returns from adding a server to the previous server', async () => {
+      const appRoot = await startAppWithServer();
+      const serverId = appRoot.selectedServerId;
+      appRoot.showIntro();
+      appRoot.handleManualServerSelected('generic');
+
+      expect(pressBack()).toBeTrue();
+      expect(appRoot.currentPage).toEqual('intro');
+      expect(pressBack()).toBeTrue();
+      await flushPromises();
+      expect(appRoot.currentPage).toEqual('serverView');
+      expect(appRoot.selectedServerId).toEqual(serverId);
+    });
+
+    it('closes an open dialog first', async () => {
+      const appRoot = await startAppWithServer();
+      appRoot.currentPage = 'appearanceView';
+      appRoot.aboutTapped();
+      await nextFrame();
+      expect(pressBack()).toBeTrue();
+      expect(appRoot.currentPage).toEqual('appearanceView');
+      await nextFrame();
+      expect(pressBack()).toBeTrue();
+      expect(appRoot.currentPage).toEqual('serverView');
+    });
+
+    it('keeps a dialog that needs an answer open', async () => {
+      const appRoot = await startAppWithServer();
+      void appRoot.showModalDialog('title', 'text', ['OK']);
+      await nextFrame();
+      expect(pressBack()).toBeTrue();
+      await nextFrame();
+      expect(pressBack()).toBeTrue();
+      appRoot.closeModalDialog();
+      await nextFrame();
+      expect(pressBack()).toBeFalse();
+    });
+  });
+
   it('shows intro when starting with no manual servers or DigitalOcean token', async () => {
     const appRoot = document.getElementById('appRoot') as AppRoot;
     const app = createTestApp(appRoot);

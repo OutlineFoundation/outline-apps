@@ -14,5 +14,10 @@
     },
     "android": {
         "path": "android"
+    },
+    "plugins": {
+        "SystemBars": {
+            "style": "DARK"
+        }
     }
 }

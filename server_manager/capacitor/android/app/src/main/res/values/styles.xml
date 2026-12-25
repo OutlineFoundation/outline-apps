@@ -12,6 +12,8 @@
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
+        <!-- Shows behind the system bars. -->
+        <item name="android:windowBackground">@color/system_bar_background</item>
         <item name="android:background">@null</item>
     </style>
 
