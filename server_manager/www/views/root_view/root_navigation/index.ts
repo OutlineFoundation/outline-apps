@@ -35,7 +35,6 @@ export class RootNavigation extends LitElement {
   @property({type: String}) align: 'left' | 'right' = 'left';
   @property({type: String}) dataCollectionPageUrl: string;
   @property({type: String}) donateUrl: string = '';
-  @property({type: String}) languageName: string = '';
   @property({type: Array}) servers: ServerListEntry[] = [];
   @property({type: String}) selectedServerId: string = '';
 
@@ -268,7 +267,7 @@ export class RootNavigation extends LitElement {
           <md-list-item @click=${() => this.changePage('language')}>
             <md-ripple></md-ripple>
             <md-icon slot="start">language</md-icon>
-            ${this.languageName}
+            ${this.localize('change-language-page-title')}
           </md-list-item>
         </md-list>
         <ul>

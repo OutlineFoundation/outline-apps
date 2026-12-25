@@ -509,7 +509,7 @@ export class AppRoot extends polymerElementWithLocalize {
         </app-drawer>
 
         <app-header-layout>
-          <root-header title\$="[[_computePageTitle(currentPage, _languageName)]]" show-back-button="[[_computeShouldShowBackButton(currentPage)]]" show-add-button="[[!_computeShouldShowBackButton(currentPage)]]"></root-header>
+          <root-header title\$="[[_computePageTitle(currentPage, localize)]]" show-back-button="[[_computeShouldShowBackButton(currentPage)]]" show-add-button="[[!_computeShouldShowBackButton(currentPage)]]"></root-header>
           <div class="app-container">
             <iron-pages attr-for-selected="id" selected="{{ currentPage }}">
               <outline-intro-step id="intro" digital-ocean-account-name="{{digitalOceanAccount.name}}" gcp-account-name="{{gcpAccount.name}}" localize="[[localize]]"></outline-intro-step>
@@ -527,7 +527,7 @@ export class AppRoot extends polymerElementWithLocalize {
         </app-header-layout>
       </app-drawer-layout>
 
-      <root-navigation id="rootNavigation" localize="[[localize]]" servers="[[serverList]]" selected-server-id="[[selectedServerId]]" language-name="[[_languageName]]" data-collection-page-url="https://getoutline.org/policies/data-collection" donate-url="[[donateUrl]]"></root-navigation>
+      <root-navigation id="rootNavigation" localize="[[localize]]" servers="[[serverList]]" selected-server-id="[[selectedServerId]]" data-collection-page-url="https://getoutline.org/policies/data-collection" donate-url="[[donateUrl]]"></root-navigation>
 
       <!-- Side bar -->
       <app-drawer id="sideBar" opened\$="[[shouldShowSideBar]]" persistent="">
@@ -815,10 +815,6 @@ export class AppRoot extends polymerElementWithLocalize {
         type: String,
         observer: '_currentPageChanged',
       },
-      _languageName: {
-        type: String,
-        computed: '_computeLanguageName(language, supportedLanguages)',
-      },
       shouldShowSideBar: {type: Boolean},
       showManagerResourcesLink: {type: Boolean},
       featureFlags: {
@@ -1003,16 +999,14 @@ export class AppRoot extends polymerElementWithLocalize {
     }
   }
 
-  _computeLanguageName(language: string, supportedLanguages: LanguageDef[]) {
-    return supportedLanguages?.find(({id}) => id === language)?.name ?? '';
-  }
-
   _computeShouldShowBackButton(currentPage: string) {
     return currentPage === 'languageView';
   }
 
-  _computePageTitle(currentPage: string, languageName: string) {
-    return currentPage === 'languageView' ? languageName : '';
+  _computePageTitle(currentPage: string, localize: (id: string) => string) {
+    return currentPage === 'languageView'
+      ? localize('language-page-title')
+      : '';
   }
 
   getDigitalOceanOauthFlow(onCancel: () => void): OutlineDoOauthStep {

@@ -267,6 +267,10 @@
     "message": "Zürich",
     "description": "Name of the city in Switzerland."
   },
+  "change_language_page_title": {
+    "message": "Change Language",
+    "description": "This string appears in the application drawer as a navigation link on phones. Clicking it opens a page that allows the user to change the application language."
+  },
   "close": {
     "message": "Close",
     "description": "This string appears in dialogs as a button. Clicking it dismisses the dialog."
@@ -897,6 +901,10 @@
   "metrics_title": {
     "message": "Metrics sharing",
     "description": "This string appears as the header of a dialog that prompts the user to share server metrics."
+  },
+  "language_page_title": {
+    "message": "Select a language",
+    "description": "This string appears as the title of the page, on phones, that allows the user to change the application language."
   },
   "nav_about": {
     "message": "About",
