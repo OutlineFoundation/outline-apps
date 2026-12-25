@@ -36,6 +36,11 @@ public class ManagementHttpPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("A valid 'url' is required.")
             return
         }
+        // Plain HTTP has no certificate to pin.
+        guard url.scheme?.lowercased() == "https" else {
+            call.reject("The 'url' must use HTTPS.")
+            return
+        }
         guard let certSha256 = call.getString("certSha256"), !certSha256.isEmpty else {
             call.reject("'certSha256' is required to pin the server certificate.")
             return
