@@ -14,6 +14,8 @@
 
 import {Fetcher, PathApiClient} from '@outline/infrastructure/path_api';
 
+import {getManagementHttp, isCapacitorNative} from './environment';
+
 async function fetchWrapper(request: HttpRequest): Promise<HttpResponse> {
   const response = await fetch(request.url, request);
   return {
@@ -22,12 +24,52 @@ async function fetchWrapper(request: HttpRequest): Promise<HttpResponse> {
   };
 }
 
+/** Encodes a binary (byte-per-char) string as lowercase hex. */
+function binaryToHex(binary: string): string {
+  let hex = '';
+  for (let i = 0; i < binary.length; i++) {
+    hex += binary.charCodeAt(i).toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+/**
+ * Cert-pinned fetcher for the native Capacitor hosts (iOS/Android). Routes the
+ * request through the `ManagementHttp` plugin — the mobile counterpart to the
+ * Electron build's `fetchWithPin` — so WKWebView's inability to pin a
+ * self-signed server certificate is bypassed by native code.
+ *
+ * @param fingerprint The expected leaf certificate hash, in binary encoding (as
+ *   produced by `hexToString`); converted back to the hex form the plugin wants.
+ */
+function fetchViaCapacitor(
+  request: HttpRequest,
+  fingerprint: string
+): Promise<HttpResponse> {
+  const managementHttp = getManagementHttp();
+  if (!managementHttp) {
+    return Promise.reject(
+      new Error('ManagementHttp plugin is not available on this host')
+    );
+  }
+  return managementHttp.request({
+    method: request.method,
+    url: request.url,
+    certSha256: binaryToHex(fingerprint),
+    headers: request.headers,
+    body: request.body,
+  });
+}
+
 /**
  * @param fingerprint A SHA-256 hash of the expected leaf certificate, in binary encoding.
  * @returns An HTTP client that enforces `fingerprint`, if set.
  */
 function makeFetcher(fingerprint?: string): Fetcher {
   if (fingerprint) {
+    if (isCapacitorNative()) {
+      return request => fetchViaCapacitor(request, fingerprint);
+    }
     return request => fetchWithPin(request, fingerprint);
   }
   return fetchWrapper;

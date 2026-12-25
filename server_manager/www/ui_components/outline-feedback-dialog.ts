@@ -93,6 +93,17 @@ Polymer({
       .installationFailed #feedbackExplanation {
         display: block;
       }
+
+      @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+        paper-textarea {
+          --iron-autogrow-textarea: {
+            background: var(--outline-card-footer);
+          };
+        }
+        .installationFailed #userFeedback {
+          background-color: var(--outline-card-footer);
+        }
+      }
     </style>
     <paper-dialog id="dialog" modal="">
       <h2>[[title]]</h2>

@@ -1,0 +1,8 @@
+# Dependencies
+/node_modules/
+
+# Built Manager web bundle — regenerate from server_manager/web, then `npx cap copy`
+/www/
+
+# Local Xcode build output (xcodebuild -derivedDataPath build)
+/build/

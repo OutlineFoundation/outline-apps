@@ -69,7 +69,7 @@ Polymer({
       }
 
       #cancelButton {
-        color: #fff;
+        color: var(--strong-text-color);
       }
 
       #saveButton[disabled] {
@@ -78,6 +78,16 @@ Polymer({
 
       #cancelButton[disabled] {
         background-color: rgba(0, 0, 0, 0);
+      }
+
+      @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+        paper-button[disabled] {
+          color: var(--medium-gray);
+        }
+
+        #saveButton[disabled] {
+          background-color: var(--outline-card-footer);
+        }
       }
     </style>
     <div id="container" hidden$="[[!visible]]">

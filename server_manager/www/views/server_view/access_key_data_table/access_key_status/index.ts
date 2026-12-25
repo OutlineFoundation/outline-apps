@@ -74,6 +74,17 @@ export class AccessKeyStatus extends LitElement {
       outline: none;
       border-bottom: var(--access-key-status-key-name-field-border);
     }
+
+    @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+      :host {
+        --access-key-status-text-color: var(--outline-text-color);
+        --access-key-status-font-family: var(--outline-font-family);
+      }
+
+      .icon-wrapper {
+        color: var(--outline-white);
+      }
+    }
   `;
 
   render() {

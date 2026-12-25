@@ -16,6 +16,61 @@
 
 /* Copy of style.css with changes for new Cloud Installation Page */
 
+/* The part of the Outline Client's design tokens and themes (see
+   client/web/style.css) that the phone layout uses. */
+:root {
+  --outline-primary: hsl(170, 60%, 46%);
+  --outline-primary-rgb: 47, 186, 156;
+  --outline-dark-primary: hsl(200, 19%, 18%);
+
+  --outline-black: hsl(0, 0%, 0%);
+  --outline-medium-gray: hsl(0, 0%, 45%);
+  --outline-light-gray: hsl(0, 0%, 95%);
+  --outline-white: hsl(0, 0%, 100%);
+
+  --outline-dark-bg: hsl(203, 19%, 14%);
+  --outline-dark-card: hsl(203, 12%, 22%);
+  --outline-dark-footer: hsl(200, 19%, 18%);
+  --outline-dark-border: hsl(200, 18%, 26%);
+
+  --outline-font-family: Roboto, sans-serif;
+
+  --outline-corner: 0.5rem;
+  --outline-gutter: 1rem;
+  --outline-slim-gutter: 0.75rem;
+  --outline-mini-gutter: 0.25rem;
+
+  --outline-background: var(--outline-white);
+  --outline-card-background: var(--outline-white);
+  --outline-card-footer: var(--outline-light-gray);
+  --outline-text-color: var(--outline-black);
+  --outline-label-color: var(--outline-medium-gray);
+  --outline-hairline-color: hsl(0, 0%, 85%);
+  --outline-hairline: 1px solid var(--outline-hairline-color);
+  --outline-elevation-color: hsla(0, 0%, 0%, 0.1);
+  --outline-elevation: rgb(0 0 0 / 30%) 0px 2px 3px 2px;
+  --outline-icon-color: rgb(73, 69, 79);
+  --outline-white-artwork-filter: invert(1);
+
+  --md-ref-typeface-plain: var(--outline-font-family);
+  --md-sys-color-on-surface-variant: var(--outline-text-color);
+  --md-sys-color-on-surface: var(--outline-text-color);
+  --md-sys-color-primary: var(--outline-primary);
+  --md-sys-color-surface: var(--outline-card-background);
+}
+
+/* The Client's dark theme, applied when the user or the system selects it. */
+html.dark {
+  --outline-background: var(--outline-dark-bg);
+  --outline-card-background: var(--outline-dark-card);
+  --outline-card-footer: var(--outline-dark-footer);
+  --outline-text-color: var(--outline-white);
+  --outline-label-color: hsl(0, 0%, 70%);
+  --outline-hairline-color: var(--outline-dark-border);
+  --outline-icon-color: var(--outline-label-color);
+  --outline-white-artwork-filter: none;
+}
+
 /* If Polymer fails to load, this prevents the styles in <core-style> elements
    from being erroneously displayed to the user. */
 core-style {
@@ -41,8 +96,21 @@ body {
   background-color: #263238;
 }
 
+@media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+  html {
+    /* Keeps iOS from enlarging text in landscape. */
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html,
+  body {
+    background-color: var(--outline-background);
+    color: var(--outline-text-color);
+  }
+}
+
 body {
-  font-family: "Roboto", sans-serif;
+  font-family: 'Roboto', sans-serif;
   font-size: 14px;
   font-weight: 400;
   color: rgba(0, 0, 0, 0.54);

@@ -42,11 +42,18 @@ import './outline-region-picker-step';
 import './outline-server-list';
 import './outline-tos-view';
 
+import '../views/appearance_view';
+import '../views/language_view';
+import '../views/root_view/root_header';
+import '../views/root_view/root_navigation';
+
 import './if_messages';
 
 import type {AppDrawerElement} from '@polymer/app-layout/app-drawer/app-drawer';
 import type {AppDrawerLayoutElement} from '@polymer/app-layout/app-drawer-layout/app-drawer-layout';
 import {AppLocalizeBehavior} from '@polymer/app-localize-behavior/app-localize-behavior';
+import type {IronOverlayBehavior} from '@polymer/iron-overlay-behavior/iron-overlay-behavior';
+import {IronOverlayManager} from '@polymer/iron-overlay-behavior/iron-overlay-manager';
 import type {PaperDialogElement} from '@polymer/paper-dialog/paper-dialog';
 import type {PaperToastElement} from '@polymer/paper-toast/paper-toast';
 import type {PolymerElementProperties} from '@polymer/polymer/interfaces';
@@ -72,8 +79,17 @@ import type {
 } from './outline-server-list';
 import type {ServerView} from './outline-server-view';
 import type {OutlineShareDialog} from './outline-share-dialog';
+import {Appearance} from '../appearance';
 import {DONATE_URL} from '../donate';
 import type {GcpCreateServerApp} from '../outline-gcp-create-server-app';
+import type {RootNavigation} from '../views/root_view/root_navigation';
+
+declare module '@polymer/iron-overlay-behavior/iron-overlay-manager' {
+  // Missing from the package's own typings.
+  export const IronOverlayManager: {
+    currentOverlay(): Element | undefined;
+  };
+}
 
 const TOS_ACK_LOCAL_STORAGE_KEY = 'tos-ack';
 
@@ -104,10 +120,30 @@ export class AppRoot extends polymerElementWithLocalize {
     <style include="cloud-install-styles"></style>
     <style>
       :host {
-        --side-bar-width: 48px;
+        /* The safe-area insets are 0 except where the WebView extends under the
+           status bar or a display cutout, i.e. on the mobile hosts. */
+        --side-bar-width: calc(48px + env(safe-area-inset-left, 0px));
+        --mobile-header-height: calc(64px + env(safe-area-inset-top, 0px));
       }
       .app-container {
         margin: 0 auto;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      /* Keeps scrolled content from showing through the status bar. */
+      .app-container::before {
+        background-color: var(--background-color);
+        content: '';
+        height: env(safe-area-inset-top, 0px);
+        left: 0;
+        position: fixed;
+        right: 0;
+        top: 0;
+        z-index: 1;
+      }
+      root-header,
+      root-navigation {
+        display: none;
       }
       /* Large display desktops */
       @media (min-width: 1281px) {
@@ -141,6 +177,13 @@ export class AppRoot extends polymerElementWithLocalize {
         }
       }
       /* rtl:end:ignore */
+      #appDrawer {
+        /* 120px is app-drawer's own default, which offsets its overscroll area. */
+        --app-drawer-content-padding: calc(
+            120px + env(safe-area-inset-top, 0px)
+          )
+          0 calc(120px + env(safe-area-inset-bottom, 0px));
+      }
       #appDrawer > * {
         width: 100%;
       }
@@ -319,7 +362,10 @@ export class AppRoot extends polymerElementWithLocalize {
       }
       /* rtl:end:ignore */
       .side-bar-container {
+        box-sizing: border-box;
         height: 100%;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-left: env(safe-area-inset-left, 0px);
         text-align: center;
         color: var(--light-gray);
         display: flex;
@@ -361,7 +407,40 @@ export class AppRoot extends polymerElementWithLocalize {
       }
       @media (max-width: 1280px) {
         .app-container {
-          margin-left: 50px;
+          margin-left: calc(50px + env(safe-area-inset-left, 0px));
+          margin-right: env(safe-area-inset-right, 0px);
+        }
+      }
+      /* Phones. The desktop window cannot be made this narrow. As in the Outline
+         client, a header bar replaces the side bar so that the content gets the
+         full width. */
+      @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+        #sideBar {
+          display: none;
+        }
+        root-header {
+          display: block;
+          left: 0;
+          position: fixed;
+          right: 0;
+          top: var(--mobile-header-offset, 0px);
+          z-index: 2;
+        }
+        root-navigation {
+          display: block;
+          position: relative;
+          z-index: 3;
+        }
+        .app-container {
+          margin-left: env(safe-area-inset-left, 0px);
+          margin-right: env(safe-area-inset-right, 0px);
+          padding-top: var(--mobile-header-height);
+        }
+        #toast {
+          box-sizing: border-box;
+          margin-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+          max-width: calc(100vw - 24px);
+          --paper-toast-background-color: var(--outline-dark-primary);
         }
       }
     </style>
@@ -441,6 +520,7 @@ export class AppRoot extends polymerElementWithLocalize {
         </app-drawer>
 
         <app-header-layout>
+          <root-header title\$="[[_computePageTitle(currentPage, localize)]]" show-back-button="[[_computeShouldShowBackButton(currentPage)]]" show-add-button="[[!_computeShouldShowBackButton(currentPage)]]"></root-header>
           <div class="app-container">
             <iron-pages attr-for-selected="id" selected="{{ currentPage }}">
               <outline-intro-step id="intro" digital-ocean-account-name="{{digitalOceanAccount.name}}" gcp-account-name="{{gcpAccount.name}}" localize="[[localize]]"></outline-intro-step>
@@ -451,11 +531,15 @@ export class AppRoot extends polymerElementWithLocalize {
               <!-- TODO: Move to a new outline-do-oauth-step. -->
               <outline-region-picker-step id="regionPicker" localize="[[localize]]" language="[[language]]"></outline-region-picker-step>
               <outline-server-list id="serverView" server-list="[[_serverViewList(serverList)]]" selected-server-id="[[selectedServerId]]" language="[[language]]" localize="[[localize]]" feature-flags="[[featureFlags]]" donate-url="[[donateUrl]]" show-donate-banner="[[showDonateBanner]]"></outline-server-list>
+              <language-view id="languageView" selected-language-id="[[language]]" languages="[[supportedLanguages]]"></language-view>
+              <appearance-view id="appearanceView" selected-appearance="[[selectedAppearance]]" localize="[[localize]]"></appearance-view>
               </div>
             </iron-pages>
           </div>
         </app-header-layout>
       </app-drawer-layout>
+
+      <root-navigation id="rootNavigation" localize="[[localize]]" servers="[[_sortedServers(serverList)]]" selected-server-id="[[selectedServerId]]" data-collection-page-url="https://getoutline.org/policies/data-collection" donate-url="[[donateUrl]]"></root-navigation>
 
       <!-- Side bar -->
       <app-drawer id="sideBar" opened\$="[[shouldShowSideBar]]" persistent="">
@@ -484,7 +568,7 @@ export class AppRoot extends polymerElementWithLocalize {
       <!-- Modal dialogs must be outside the app container; otherwise the backdrop covers them.  -->
       <outline-survey-dialog id="surveyDialog" localize="[[localize]]"></outline-survey-dialog>
       <outline-feedback-dialog id="feedbackDialog" localize="[[localize]]"></outline-feedback-dialog>
-      <outline-about-dialog id="aboutDialog" outline-version="[[outlineVersion]]" donate-url="[[donateUrl]]" localize="[[localize]]"></outline-about-dialog>
+      <outline-about-dialog id="aboutDialog" dark-mode="[[darkMode]]" outline-version="[[outlineVersion]]" donate-url="[[donateUrl]]" localize="[[localize]]"></outline-about-dialog>
       <outline-modal-dialog id="modalDialog"></outline-modal-dialog>
       <outline-share-dialog id="shareDialog" localize="[[localize]]"></outline-share-dialog>
       <outline-metrics-option-dialog id="metricsDialog" localize="[[localize]]"></outline-metrics-option-dialog>
@@ -743,6 +827,8 @@ export class AppRoot extends polymerElementWithLocalize {
         type: String,
         observer: '_currentPageChanged',
       },
+      selectedAppearance: {type: String},
+      darkMode: {type: Boolean},
       shouldShowSideBar: {type: Boolean},
       showManagerResourcesLink: {type: Boolean},
       featureFlags: {
@@ -765,6 +851,10 @@ export class AppRoot extends polymerElementWithLocalize {
   donateUrl = DONATE_URL;
   showDonateBanner = false;
   currentPage = 'intro';
+  // The server to return to when going back from the intro page.
+  private previousServerId = '';
+  selectedAppearance = Appearance.SYSTEM;
+  darkMode = false;
   shouldShowSideBar = false;
   showManagerResourcesLink = false;
 
@@ -782,6 +872,39 @@ export class AppRoot extends polymerElementWithLocalize {
       'ManualServerEntryCancelled',
       this.handleManualCancelled
     );
+
+    this.addEventListener('ShowNavigation', () => this.setNavigationOpen(true));
+    this.addEventListener('HideNavigation', () =>
+      this.setNavigationOpen(false)
+    );
+    this.addEventListener('ShowServerRequested', () =>
+      this.setNavigationOpen(false)
+    );
+    this.addEventListener('ShowAddServerDialog', this.showIntro);
+    this.addEventListener('ChangePage', this.handleChangePage);
+    this.addEventListener('SetLanguageRequested', () => {
+      if (this.currentPage === 'languageView') {
+        this.changeToDefaultPage();
+      }
+    });
+
+    // Sent by the Android host for the system back button. An event that is not
+    // cancelled lets the system leave the app.
+    document.addEventListener('backbutton', event => {
+      if (this.isConnected && this.goBack()) {
+        event.preventDefault();
+      }
+    });
+
+    // When the on-screen keyboard opens, iOS pans the page up inside the
+    // WebView, which would take the fixed header under the status bar.
+    const keepHeaderInView = () => {
+      this.updateStyles({
+        '--mobile-header-offset': `${window.visualViewport.offsetTop}px`,
+      });
+    };
+    window.visualViewport?.addEventListener('resize', keepHeaderInView);
+    window.visualViewport?.addEventListener('scroll', keepHeaderInView);
   }
 
   /**
@@ -845,6 +968,7 @@ export class AppRoot extends polymerElementWithLocalize {
     const alignDir = direction === 'ltr' ? 'left' : 'right';
     (this.$.appDrawer as AppDrawerElement).align = alignDir;
     (this.$.sideBar as AppDrawerElement).align = alignDir;
+    (this.$.rootNavigation as RootNavigation).align = alignDir;
     this.language = language;
 
     this.showManagerResourcesLink = this.hasTranslation('manager-resources');
@@ -866,8 +990,98 @@ export class AppRoot extends polymerElementWithLocalize {
 
   showIntro() {
     this.maybeCloseDrawer();
+    this.previousServerId = this.selectedServerId || this.previousServerId;
     this.selectedServerId = '';
     this.currentPage = 'intro';
+  }
+
+  /**
+   * Goes back one step: closes what is open on top, or returns to the previous
+   * page. Returns false if there is nothing to go back to.
+   */
+  private goBack(): boolean {
+    const overlay = IronOverlayManager.currentOverlay() as
+      | (HTMLElement & IronOverlayBehavior)
+      | undefined;
+    if (overlay) {
+      // These dialogs wait for an answer, so only their buttons close them.
+      const dialog = (overlay.getRootNode() as ShadowRoot).host;
+      if (dialog !== this.$.modalDialog && dialog !== this.$.metricsDialog) {
+        overlay.close();
+      }
+      return true;
+    }
+    if ((this.$.rootNavigation as RootNavigation).open) {
+      this.setNavigationOpen(false);
+      return true;
+    }
+    switch (this.currentPage) {
+      case 'languageView':
+      case 'appearanceView':
+        this.changeToDefaultPage();
+        return true;
+      case 'manualEntry':
+        this.handleManualCancelled();
+        return true;
+      case 'intro':
+        if (this.serverList.some(({id}) => id === this.previousServerId)) {
+          this.fire('ShowServerRequested', {
+            displayServerId: this.previousServerId,
+          });
+          return true;
+        }
+    }
+    return false;
+  }
+
+  private setNavigationOpen(open: boolean) {
+    (this.$.rootNavigation as RootNavigation).open = open;
+  }
+
+  private changeToDefaultPage() {
+    this.currentPage = this.selectedServerId ? 'serverView' : 'intro';
+  }
+
+  /** Handles the page changes requested by root-header and root-navigation. */
+  handleChangePage(event: CustomEvent) {
+    this.setNavigationOpen(false);
+    switch (event.detail.page) {
+      case 'home':
+        this.changeToDefaultPage();
+        break;
+      case 'contact':
+        this.submitFeedbackTapped();
+        break;
+      case 'about':
+        this.aboutTapped();
+        break;
+      case 'language':
+        this.currentPage = 'languageView';
+        window.scrollTo(0, 0);
+        break;
+      case 'appearance':
+        this.currentPage = 'appearanceView';
+        window.scrollTo(0, 0);
+        break;
+      case 'licenses':
+        this.showLicensesTapped();
+        break;
+    }
+  }
+
+  _computeShouldShowBackButton(currentPage: string) {
+    return currentPage === 'languageView' || currentPage === 'appearanceView';
+  }
+
+  _computePageTitle(currentPage: string, localize: (id: string) => string) {
+    switch (currentPage) {
+      case 'languageView':
+        return localize('language-page-title');
+      case 'appearanceView':
+        return localize('appearance-page-title');
+      default:
+        return '';
+    }
   }
 
   getDigitalOceanOauthFlow(onCancel: () => void): OutlineDoOauthStep {
@@ -1171,6 +1385,10 @@ export class AppRoot extends polymerElementWithLocalize {
       return 1;
     }
     return 0;
+  }
+
+  _sortedServers(serverList: ServerListEntry[]) {
+    return [...serverList].sort(this._sortServersByName);
   }
 
   _computeServerClasses(selectedServerId: string, server: ServerListEntry) {

@@ -129,7 +129,7 @@ export class ServerView extends DirMixin(PolymerElement) {
         .server-name h3 {
           font-size: 36px;
           font-weight: 400;
-          color: #ffffff;
+          color: var(--strong-text-color);
           flex: 11;
           margin: 0 0 6px 0;
         }
@@ -301,6 +301,38 @@ export class ServerView extends DirMixin(PolymerElement) {
         mwc-linear-progress {
           --mdc-theme-primary: hsla(0, 0%, 46%, 1);
           --mdc-linear-progress-buffer-color: var(--primary-green);
+        }
+
+        @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+          #managementView,
+          #connectingView,
+          #unreachableView {
+            padding: 0 16px 16px 16px;
+          }
+          .server-name h3 {
+            font-size: 24px;
+            padding: 0;
+          }
+          .connecting-server,
+          .unreachable-server {
+            padding: 32px 16px;
+          }
+          .unreachable-server .server-img {
+            /* The artwork is white. */
+            filter: var(--outline-white-artwork-filter);
+          }
+          .unreachable-server .button-container {
+            text-align: center;
+          }
+          .access-key-row {
+            padding: 24px 16px;
+          }
+          .connections-container {
+            background: none;
+          }
+          .metrics-loading-container {
+            background: var(--outline-card-background);
+          }
         }
       </style>
 
@@ -920,6 +952,11 @@ export class ServerView extends DirMixin(PolymerElement) {
       const target =
         this.$[positionTargetId] ??
         this.$['pages'].querySelector(`#${positionTargetId}`);
+      // On small screens the target can be off screen, and the bubble with it.
+      const {top, bottom} = target.getBoundingClientRect();
+      if (top >= window.innerHeight || bottom <= 0) {
+        target.scrollIntoView({block: 'center'});
+      }
       helpBubble.show(target, arrowDirection, arrowAlignment);
       helpBubble.addEventListener('outline-help-bubble-dismissed', resolve);
     });

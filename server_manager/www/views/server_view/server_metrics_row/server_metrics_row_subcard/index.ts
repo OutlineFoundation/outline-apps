@@ -81,6 +81,17 @@ export class ServerMetricsRowSubcard extends LitElement {
       font-size: var(--server-metrics-row-subcard-subtitle-font-size);
       font-weight: bold;
     }
+
+    @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+      :host {
+        --server-metrics-row-subcard-background: var(--outline-card-footer);
+        --server-metrics-row-subcard-font-family: var(--outline-font-family);
+        --server-metrics-row-subcard-text-color: var(--outline-text-color);
+        --server-metrics-row-subcard-highlight-color: var(
+          --outline-card-background
+        );
+      }
+    }
   `;
 
   render() {

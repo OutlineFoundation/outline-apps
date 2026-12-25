@@ -1,0 +1,72 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ManagementHttp e2e</title>
+  <style>
+    body { font: 20px -apple-system, sans-serif; margin: 16px; background:#0f1721; color:#e6edf3; }
+    h1 { font-size: 22px; }
+    .t { margin: 14px 0; padding: 12px; border-radius: 10px; background:#1b2733; }
+    .ok { border-left: 6px solid #2ec27e; }
+    .bad { border-left: 6px solid #e5534b; }
+    .wait { border-left: 6px solid #d9a441; }
+    pre { white-space: pre-wrap; word-break: break-all; font-size: 14px; color:#9fb0c0; margin:6px 0 0; }
+    b { color:#fff; }
+  </style>
+</head>
+<body>
+  <h1>ManagementHttp plugin — e2e</h1>
+  <div id="t1" class="t wait"><b>1. correct pin</b> → expect 200<pre>running…</pre></div>
+  <div id="t2" class="t wait"><b>2. wrong pin</b> → expect REJECT<pre>running…</pre></div>
+  <div id="t3" class="t wait"><b>3. browser fetch (no plugin)</b> → expect FAIL<pre>running…</pre></div>
+
+  <script>
+    const URL_SERVER = 'https://localhost:8443/testsecret/server';
+    const GOOD = '7E62AE86FA70EA08B737A524BB74737325929CEB0491EFF947A6D948A09D85DC';
+    const BAD  = '0000000000000000000000000000000000000000000000000000000000000000';
+
+    function set(id, cls, html) {
+      const el = document.getElementById(id);
+      el.className = 't ' + cls;
+      el.querySelector('pre').innerHTML = html;
+    }
+    function plugin() {
+      const C = window.Capacitor;
+      if (!C) return null;
+      if (C.Plugins && C.Plugins.ManagementHttp) return C.Plugins.ManagementHttp;
+      if (typeof C.registerPlugin === 'function') return C.registerPlugin('ManagementHttp');
+      return null;
+    }
+
+    async function run() {
+      const MH = plugin();
+      if (!MH) {
+        const keys = window.Capacitor ? Object.keys(window.Capacitor.Plugins || {}).join(', ') : 'no Capacitor';
+        set('t1','bad','plugin not reachable. Capacitor.Plugins = ' + keys);
+        return;
+      }
+
+      // 1) correct pin
+      try {
+        const r = await MH.request({method:'GET', url:URL_SERVER, certSha256:GOOD});
+        const ok = r.status === 200;
+        set('t1', ok?'ok':'bad', 'status=' + r.status + '\n' + (r.body||''));
+      } catch (e) { set('t1','bad','threw: ' + (e && e.message || e)); }
+
+      // 2) wrong pin -> should reject
+      try {
+        const r = await MH.request({method:'GET', url:URL_SERVER, certSha256:BAD});
+        set('t2','bad','UNEXPECTED success status=' + r.status);
+      } catch (e) { set('t2','ok','correctly rejected: ' + (e && e.message || e)); }
+
+      // 3) plain browser fetch -> should fail (self-signed + no pinning)
+      try {
+        const r = await fetch(URL_SERVER);
+        set('t3','bad','UNEXPECTED ok status=' + r.status);
+      } catch (e) { set('t3','ok','correctly failed: ' + (e && e.message || e)); }
+    }
+    run();
+  </script>
+</body>
+</html>

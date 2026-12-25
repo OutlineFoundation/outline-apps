@@ -66,7 +66,7 @@ Polymer({
 
     <paper-dialog id="dialog" modal="">
       <div>
-        <img id="outlineLogo" src="images/manager-about-logo2x.png" />
+        <img id="outlineLogo" src$="[[_logo(darkMode)]]" />
       </div>
       <p
         id="version"
@@ -94,10 +94,21 @@ Polymer({
   properties: {
     localize: Function,
     outlineVersion: String,
+    darkMode: Boolean,
     donateUrl: String,
   },
 
   open() {
     this.$.dialog.open();
+  },
+
+  _logo(darkMode: boolean) {
+    // The dark theme only applies to the phone layout, as in style.css.
+    const isPhone = matchMedia(
+      '(max-width: 599px), (max-height: 599px) and (pointer: coarse)'
+    ).matches;
+    return darkMode && isPhone
+      ? 'images/manager-about-logo-dark2x.png'
+      : 'images/manager-about-logo2x.png';
   },
 });

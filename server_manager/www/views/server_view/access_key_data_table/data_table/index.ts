@@ -305,6 +305,49 @@ export class DataTable<T extends object> extends LitElement {
         display: flex;
       }
     }
+
+    /* Phones */
+    @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+      :host {
+        --data-table-cell-padding: 0.5rem 1rem;
+        --data-table-collapsed-vertical-padding: 1rem;
+        --data-table-background-color: var(--outline-card-background);
+        --data-table-text-color: var(--outline-text-color);
+        --data-table-font-family: var(--outline-font-family);
+      }
+
+      table {
+        background: none;
+        gap: var(--outline-gutter);
+      }
+
+      thead {
+        display: none;
+      }
+
+      /* Each row is a card with a footer, like the Outline Client's
+         server-card. */
+      tr {
+        border-radius: var(--outline-corner);
+        box-shadow: var(--outline-elevation);
+        display: block;
+      }
+
+      td:first-child {
+        border-radius: var(--outline-corner) var(--outline-corner) 0 0;
+      }
+
+      td:last-child {
+        background: var(--outline-card-footer);
+        border-bottom: none;
+        border-radius: 0 0 var(--outline-corner) var(--outline-corner);
+        padding: var(--outline-mini-gutter) var(--outline-gutter);
+      }
+
+      label {
+        color: var(--outline-label-color);
+      }
+    }
   `;
 
   render() {

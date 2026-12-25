@@ -82,6 +82,17 @@ export class AccessKeyUsageMeter extends LitElement {
     :host([dataLimitWarning]) > progress[value]::-webkit-progress-value {
       background: var(--access-key-usage-meter-warning-color);
     }
+
+    @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+      :host {
+        --access-key-usage-meter-background-color: var(
+          --outline-hairline-color
+        );
+        --access-key-usage-meter-color: var(--outline-primary);
+        --access-key-usage-meter-font-family: var(--outline-font-family);
+        --access-key-usage-meter-text-color: var(--outline-text-color);
+      }
+    }
   `;
 
   render() {
