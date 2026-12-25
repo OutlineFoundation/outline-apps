@@ -42,6 +42,7 @@ import './outline-region-picker-step';
 import './outline-server-list';
 import './outline-tos-view';
 
+import '../views/appearance_view';
 import '../views/language_view';
 import '../views/root_view/root_header';
 import '../views/root_view/root_navigation';
@@ -76,6 +77,7 @@ import type {
 } from './outline-server-list';
 import type {ServerView} from './outline-server-view';
 import type {OutlineShareDialog} from './outline-share-dialog';
+import {Appearance} from '../appearance';
 import {DONATE_URL} from '../donate';
 import type {GcpCreateServerApp} from '../outline-gcp-create-server-app';
 import type {RootNavigation} from '../views/root_view/root_navigation';
@@ -521,6 +523,7 @@ export class AppRoot extends polymerElementWithLocalize {
               <outline-region-picker-step id="regionPicker" localize="[[localize]]" language="[[language]]"></outline-region-picker-step>
               <outline-server-list id="serverView" server-list="[[_serverViewList(serverList)]]" selected-server-id="[[selectedServerId]]" language="[[language]]" localize="[[localize]]" feature-flags="[[featureFlags]]" donate-url="[[donateUrl]]" show-donate-banner="[[showDonateBanner]]"></outline-server-list>
               <language-view id="languageView" selected-language-id="[[language]]" languages="[[supportedLanguages]]"></language-view>
+              <appearance-view id="appearanceView" selected-appearance="[[selectedAppearance]]" localize="[[localize]]"></appearance-view>
               </div>
             </iron-pages>
           </div>
@@ -556,7 +559,7 @@ export class AppRoot extends polymerElementWithLocalize {
       <!-- Modal dialogs must be outside the app container; otherwise the backdrop covers them.  -->
       <outline-survey-dialog id="surveyDialog" localize="[[localize]]"></outline-survey-dialog>
       <outline-feedback-dialog id="feedbackDialog" localize="[[localize]]"></outline-feedback-dialog>
-      <outline-about-dialog id="aboutDialog" outline-version="[[outlineVersion]]" donate-url="[[donateUrl]]" localize="[[localize]]"></outline-about-dialog>
+      <outline-about-dialog id="aboutDialog" dark-mode="[[darkMode]]" outline-version="[[outlineVersion]]" donate-url="[[donateUrl]]" localize="[[localize]]"></outline-about-dialog>
       <outline-modal-dialog id="modalDialog"></outline-modal-dialog>
       <outline-share-dialog id="shareDialog" localize="[[localize]]"></outline-share-dialog>
       <outline-metrics-option-dialog id="metricsDialog" localize="[[localize]]"></outline-metrics-option-dialog>
@@ -815,6 +818,8 @@ export class AppRoot extends polymerElementWithLocalize {
         type: String,
         observer: '_currentPageChanged',
       },
+      selectedAppearance: {type: String},
+      darkMode: {type: Boolean},
       shouldShowSideBar: {type: Boolean},
       showManagerResourcesLink: {type: Boolean},
       featureFlags: {
@@ -837,6 +842,8 @@ export class AppRoot extends polymerElementWithLocalize {
   donateUrl = DONATE_URL;
   showDonateBanner = false;
   currentPage = 'intro';
+  selectedAppearance = Appearance.SYSTEM;
+  darkMode = false;
   shouldShowSideBar = false;
   showManagerResourcesLink = false;
 
@@ -993,6 +1000,10 @@ export class AppRoot extends polymerElementWithLocalize {
         this.currentPage = 'languageView';
         window.scrollTo(0, 0);
         break;
+      case 'appearance':
+        this.currentPage = 'appearanceView';
+        window.scrollTo(0, 0);
+        break;
       case 'licenses':
         this.showLicensesTapped();
         break;
@@ -1000,13 +1011,18 @@ export class AppRoot extends polymerElementWithLocalize {
   }
 
   _computeShouldShowBackButton(currentPage: string) {
-    return currentPage === 'languageView';
+    return currentPage === 'languageView' || currentPage === 'appearanceView';
   }
 
   _computePageTitle(currentPage: string, localize: (id: string) => string) {
-    return currentPage === 'languageView'
-      ? localize('language-page-title')
-      : '';
+    switch (currentPage) {
+      case 'languageView':
+        return localize('language-page-title');
+      case 'appearanceView':
+        return localize('appearance-page-title');
+      default:
+        return '';
+    }
   }
 
   getDigitalOceanOauthFlow(onCancel: () => void): OutlineDoOauthStep {

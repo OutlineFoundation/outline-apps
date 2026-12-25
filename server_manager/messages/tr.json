@@ -1,6 +1,10 @@
 {
   "about-outline": "Outline, haber kuruluşlarının ve gazetecilerin internete erişmesi için daha güvenli bir yol sunmak amacıyla Outline Foundation tarafından oluşturulan bir açık kaynak projesidir.<br><br> Outline, <a href={shadowsocksUrl}>Shadowsocks</a> tarafından desteklenmektedir ve hâlâ geliştirme aşamasında olan bir üründür. <a href={gitHubUrl}>GitHub</a> sitesindeki koda katkıda bulunabilir, uygulama daha fazla platformda kullanıma sunulduğunda ve yeni özellikler eklendiğinde haberdar olmak için bizi <a href={redditUrl}>Reddit</a> ve <a href={mediumUrl}>Medium</a> üzerinden takip edebilirsiniz.",
   "about-version": "Sürüm {version}",
+  "appearance-dark": "Koyu",
+  "appearance-light": "Açık",
+  "appearance-page-title": "Görünüm",
+  "appearance-system": "Sistem",
   "aws-lightsail-firewall-0": "{openLink}Amazon Lightsail{closeLink} örnekleri ekranına gidin.",
   "aws-lightsail-firewall-1": "Outline'ı barındırmak istediğiniz örneği tıklayın.",
   "aws-lightsail-firewall-2": "\"Ağ iletişimi\" (Networking) sekmesine gidin.",

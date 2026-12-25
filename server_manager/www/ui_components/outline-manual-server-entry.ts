@@ -196,13 +196,17 @@ Polymer({
       }
       @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
         .card {
+          background: var(--outline-card-background);
           border-radius: var(--outline-corner);
           box-shadow: var(--outline-elevation);
           overflow: hidden;
         }
+        iron-icon {
+          color: var(--outline-text-color);
+        }
         .stepcircle {
-          background-color: var(--outline-dark-primary);
-          color: var(--outline-white);
+          background-color: var(--outline-text-color);
+          color: var(--outline-card-background);
         }
         .section {
           padding: 16px;
@@ -211,6 +215,7 @@ Polymer({
           padding: 0;
         }
         .section-content {
+          background-color: var(--outline-card-footer);
           margin-left: 0;
           margin-right: 0;
           margin-top: 16px;

@@ -42,7 +42,12 @@ styleElement.appendChild(
         --light-gray: var(--outline-text-color);
         --medium-gray: var(--outline-label-color);
         --border-color: var(--outline-hairline-color);
+        --dark-gray: var(--outline-text-color);
         --strong-text-color: var(--outline-text-color);
+        /* Used by the Polymer paper elements. */
+        --primary-background-color: var(--outline-card-background);
+        --primary-text-color: var(--outline-text-color);
+        --secondary-text-color: var(--outline-label-color);
       }
     }
 
@@ -270,6 +275,15 @@ styleElement.appendChild(
     }
 
     @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+      #title,
+      paper-button {
+        color: var(--outline-text-color);
+      }
+
+      p {
+        color: var(--outline-label-color);
+      }
+
       .card-section {
         border-radius: var(--outline-corner);
         box-shadow: var(--outline-elevation);

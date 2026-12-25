@@ -317,6 +317,13 @@ export class ServerView extends DirMixin(PolymerElement) {
           .unreachable-server {
             padding: 32px 16px;
           }
+          .unreachable-server .server-img {
+            /* The artwork is white. */
+            filter: var(--outline-white-artwork-filter);
+          }
+          .unreachable-server .button-container {
+            text-align: center;
+          }
           .access-key-row {
             padding: 24px 16px;
           }

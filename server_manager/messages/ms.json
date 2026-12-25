@@ -1,6 +1,10 @@
 {
   "about-outline": "Outline ialah sebuah projek sumber terbuka yang dibuat oleh Outline Foundation untuk membolehkan organisasi berita dan wartawan mengakses Internet dengan cara yang lebih selamat.<br><br> Outline dikuasakan oleh <a href={shadowsocksUrl}>Shadowsocks</a> dan produk ini masih pada peringkat awal. Anda boleh memberikan sumbangan kepada kod ini pada <a href={gitHubUrl}>GitHub</a> dan mengikuti kami pada <a href={redditUrl}>Reddit</a> dan <a href={mediumUrl}>Medium</a> untuk mengetahui tentang masa kami berkembang ke lebih banyak platform dan menambah ciri baharu.",
   "about-version": "Versi {version}",
+  "appearance-dark": "Gelap",
+  "appearance-light": "Cerah",
+  "appearance-page-title": "Penampilan",
+  "appearance-system": "Sistem",
   "aws-lightsail-firewall-0": "Navigasi ke skrin tika {openLink}Amazon Lightsail{closeLink}.",
   "aws-lightsail-firewall-1": "Klik tika yang ingin anda menghoskan Outline.",
   "aws-lightsail-firewall-2": "Navigasi ke tab 'Perangkaian (Networking)'.",

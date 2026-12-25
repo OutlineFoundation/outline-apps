@@ -128,6 +128,19 @@ Polymer({
         margin-right: -35%;
       }
       /* rtl:end:ignore */
+
+      @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+        .helpContent {
+          background-color: var(--outline-card-background);
+          color: var(--outline-text-color);
+        }
+        .upArrow {
+          border-bottom-color: var(--outline-card-background);
+        }
+        .downArrow {
+          border-top-color: var(--outline-card-background);
+        }
+      }
     </style>
     <div class="rightArrowWrapper"><div class="rightArrow"></div></div>
     <div class="leftArrowWrapper"><div class="leftArrow"></div></div>

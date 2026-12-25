@@ -63,6 +63,22 @@
     "meaning": "MsgID-20251015-UpdateWhenDescriptionChanged",
     "description": "This string appears within the server setup view as an item of a list that provides instructions to configure firewall rules in Amazon Lightsail. Words in quotes should be translated and included untranslated in parentheses."
   },
+  "appearance_dark": {
+    "message": "Dark",
+    "description": "This string appears on the appearance page, on phones, as the option to always use the dark theme."
+  },
+  "appearance_light": {
+    "message": "Light",
+    "description": "This string appears on the appearance page, on phones, as the option to always use the light theme."
+  },
+  "appearance_page_title": {
+    "message": "Appearance",
+    "description": "This string appears in the application drawer as a navigation link on phones, and as the title of the page it opens, which allows the user to choose a light or dark theme."
+  },
+  "appearance_system": {
+    "message": "System",
+    "description": "This string appears on the appearance page, on phones, as the option to use the theme that the device uses."
+  },
   "aws-lightsail-firewall-6": {
     "message": "In the 'IPv4 Networking' section, click 'Attach static IP'.",
     "description": "This string appears within the server setup view as an item of a list that provides instructions to configure firewall rules in Amazon Lightsail. Words in quotes should be translated and included untranslated in parentheses."

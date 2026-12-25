@@ -1,6 +1,10 @@
 {
   "about-outline": "Ang Outline ay isang open source na proyektong ginawa ng Outline Foundation para magbigay ng mas ligtas na paraan para ma-access ng mga organisasyon ng balita at mga mamamahayag ang internet.<br><br> Pinapagana ng <a href={shadowsocksUrl}>Shadowsocks</a> ang Outline at isang produktong kakasimula pa lang din. Maaari kang mag-ambag sa code sa <a href={gitHubUrl}>GitHub</a>, at i-follow kami sa <a href={redditUrl}>Reddit</a> at <a href={mediumUrl}>Medium</a> para malaman kapag lumawak kami sa mas maraming platform at nagdagdag ng mga bagong feature.",
   "about-version": "Bersyon {version}",
+  "appearance-dark": "Dark",
+  "appearance-light": "Light",
+  "appearance-page-title": "Hitsura",
+  "appearance-system": "System",
   "aws-lightsail-firewall-0": "Mag-navigate sa screen ng mga instance ng {openLink}Amazon Lightsail{closeLink}.",
   "aws-lightsail-firewall-1": "I-click ang instance kung saan mo gustong i-host ang Outline.",
   "aws-lightsail-firewall-2": "Mag-navigate sa tab na 'Networking.'",

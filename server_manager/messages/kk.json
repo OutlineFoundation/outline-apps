@@ -1,6 +1,10 @@
 {
   "about-outline": "Outline – Outline Foundation әзірлеген ашық кодты бағдарлама жобасы. Ол ақпараттық агенттіктер мен журналистердің интернетті қауіпсіз пайдалануына мүмкіндік береді.<br><br> Outline <a href={shadowsocksUrl}>Shadowsocks</a> технологиясын пайдаланады және ол әлі де әзірлеудің бастапқы кезеңінде. <a href={gitHubUrl}>GitHub</a> сайтында кодқа үлес қоса аласыз, сонымен қатар <a href={redditUrl}>Reddit</a> және <a href={mediumUrl}>Medium</a> желілеріне жазылып, қосымша платформалар және жаңа функциялар қосылғаны туралы хабардар болыңыз.",
   "about-version": "Нұсқасы: {version}",
+  "appearance-dark": "Қараңғы",
+  "appearance-light": "Жарық",
+  "appearance-page-title": "Көрініс",
+  "appearance-system": "Жүйе",
   "aws-lightsail-firewall-0": "{openLink}Amazon Lightsail{closeLink} экранына өтіңіз.",
   "aws-lightsail-firewall-1": "Outline орналастырылатын нұсқаны басыңыз.",
   "aws-lightsail-firewall-2": "\"Желі\" (Networking) қойындысына өтіңіз.",

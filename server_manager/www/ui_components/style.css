@@ -16,7 +16,7 @@
 
 /* Copy of style.css with changes for new Cloud Installation Page */
 
-/* The part of the Outline Client's design tokens and light theme (see
+/* The part of the Outline Client's design tokens and themes (see
    client/web/style.css) that the phone layout uses. */
 :root {
   --outline-primary: hsl(170, 60%, 46%);
@@ -27,6 +27,11 @@
   --outline-medium-gray: hsl(0, 0%, 45%);
   --outline-light-gray: hsl(0, 0%, 95%);
   --outline-white: hsl(0, 0%, 100%);
+
+  --outline-dark-bg: hsl(203, 19%, 14%);
+  --outline-dark-card: hsl(203, 12%, 22%);
+  --outline-dark-footer: hsl(200, 19%, 18%);
+  --outline-dark-border: hsl(200, 18%, 26%);
 
   --outline-font-family: Roboto, sans-serif;
 
@@ -45,12 +50,25 @@
   --outline-elevation-color: hsla(0, 0%, 0%, 0.1);
   --outline-elevation: rgb(0 0 0 / 30%) 0px 2px 3px 2px;
   --outline-icon-color: rgb(73, 69, 79);
+  --outline-white-artwork-filter: invert(1);
 
   --md-ref-typeface-plain: var(--outline-font-family);
   --md-sys-color-on-surface-variant: var(--outline-text-color);
   --md-sys-color-on-surface: var(--outline-text-color);
   --md-sys-color-primary: var(--outline-primary);
   --md-sys-color-surface: var(--outline-card-background);
+}
+
+/* The Client's dark theme, applied when the user or the system selects it. */
+html.dark {
+  --outline-background: var(--outline-dark-bg);
+  --outline-card-background: var(--outline-dark-card);
+  --outline-card-footer: var(--outline-dark-footer);
+  --outline-text-color: var(--outline-white);
+  --outline-label-color: hsl(0, 0%, 70%);
+  --outline-hairline-color: var(--outline-dark-border);
+  --outline-icon-color: var(--outline-label-color);
+  --outline-white-artwork-filter: none;
 }
 
 /* If Polymer fails to load, this prevents the styles in <core-style> elements
@@ -92,7 +110,7 @@ body {
 }
 
 body {
-  font-family: "Roboto", sans-serif;
+  font-family: 'Roboto', sans-serif;
   font-size: 14px;
   font-weight: 400;
   color: rgba(0, 0, 0, 0.54);

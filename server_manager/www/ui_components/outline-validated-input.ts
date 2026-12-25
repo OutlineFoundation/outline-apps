@@ -86,7 +86,7 @@ Polymer({
         }
 
         #saveButton[disabled] {
-          background-color: var(--outline-light-gray);
+          background-color: var(--outline-card-footer);
         }
       }
     </style>

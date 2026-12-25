@@ -130,6 +130,16 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
           #menuSection {
             padding: 0 24px;
           }
+          #headerSection h3 {
+            color: var(--outline-text-color);
+          }
+          #save[disabled] {
+            background-color: var(--outline-card-footer);
+            color: var(--outline-label-color);
+          }
+          paper-listbox paper-item:hover {
+            color: var(--outline-text-color);
+          }
         }
       `,
     ];

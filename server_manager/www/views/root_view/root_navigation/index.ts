@@ -170,6 +170,7 @@ export class RootNavigation extends LitElement {
       cursor: pointer;
       display: block;
       font-family: var(--outline-font-family);
+      font-size: 16px;
       padding: 8px 16px;
       transition: visibility 0.3s ease;
     }
@@ -268,6 +269,11 @@ export class RootNavigation extends LitElement {
             <md-ripple></md-ripple>
             <md-icon slot="start">language</md-icon>
             ${this.localize('change-language-page-title')}
+          </md-list-item>
+          <md-list-item @click=${() => this.changePage('appearance')}>
+            <md-ripple></md-ripple>
+            <md-icon slot="start">brightness_medium</md-icon>
+            ${this.localize('appearance-page-title')}
           </md-list-item>
         </md-list>
         <ul>
