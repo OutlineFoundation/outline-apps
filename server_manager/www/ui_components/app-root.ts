@@ -530,7 +530,7 @@ export class AppRoot extends polymerElementWithLocalize {
         </app-header-layout>
       </app-drawer-layout>
 
-      <root-navigation id="rootNavigation" localize="[[localize]]" servers="[[serverList]]" selected-server-id="[[selectedServerId]]" data-collection-page-url="https://getoutline.org/policies/data-collection" donate-url="[[donateUrl]]"></root-navigation>
+      <root-navigation id="rootNavigation" localize="[[localize]]" servers="[[_sortedServers(serverList)]]" selected-server-id="[[selectedServerId]]" data-collection-page-url="https://getoutline.org/policies/data-collection" donate-url="[[donateUrl]]"></root-navigation>
 
       <!-- Side bar -->
       <app-drawer id="sideBar" opened\$="[[shouldShowSideBar]]" persistent="">
@@ -1326,6 +1326,10 @@ export class AppRoot extends polymerElementWithLocalize {
       return 1;
     }
     return 0;
+  }
+
+  _sortedServers(serverList: ServerListEntry[]) {
+    return [...serverList].sort(this._sortServersByName);
   }
 
   _computeServerClasses(selectedServerId: string, server: ServerListEntry) {
