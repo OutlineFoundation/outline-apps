@@ -38,6 +38,10 @@
 # SB_API_PORT: Use the --api-port flag instead
 
 # Requires curl and docker to be installed
+#
+# If RAM plus swap is below 2 GiB, the script offers to create a swap file at
+# /swapfile to make up the difference. Like the other prompts, this defaults to
+# yes, including when the script runs unattended without input.
 
 set -euo pipefail
 
@@ -138,6 +142,66 @@ function verify_docker_installed() {
   fi
   log_start_step "Verifying Docker installation"
   command_exists docker
+}
+
+readonly MIN_MEMORY_PLUS_SWAP_KIB=$(( 2 * 1024 * 1024 ))
+readonly SWAP_FILE='/swapfile'
+
+function meminfo_kib() {
+  awk -v key="$1:" '$1 == key { print $2; exit }' /proc/meminfo
+}
+
+function add_swap_file() {
+  local -ir SIZE_MIB="$1"
+  if ! (umask 077; set -o noclobber; : > "${SWAP_FILE}"); then
+    return 1
+  fi
+  if ! { fallocate --length "${SIZE_MIB}MiB" "${SWAP_FILE}" \
+      && mkswap "${SWAP_FILE}" && swapon "${SWAP_FILE}"; } >&2; then
+    rm -f -- "${SWAP_FILE}"
+    return 1
+  fi
+  if ! awk -v path="${SWAP_FILE}" '$1 == path && $3 == "swap" { found = 1 } END { exit !found }' /etc/fstab \
+      && ! printf '\n%s none swap sw 0 0\n' "${SWAP_FILE}" >> /etc/fstab; then
+    # Do not unlink an active swap file if rollback cannot deactivate it.
+    if swapoff "${SWAP_FILE}" >&2; then
+      rm -f -- "${SWAP_FILE}"
+    else
+      log_error "${SWAP_FILE} is still active, but could not be saved in /etc/fstab."
+    fi
+    return 1
+  fi
+}
+
+# Small servers can run out of memory and have the Outline server killed by the
+# kernel. Offer to add swap so that RAM plus swap is at least 2 GiB.
+function maybe_add_swap() {
+  local ram_kib swap_kib page_size
+  if ! ram_kib="$(meminfo_kib MemTotal)" || ! swap_kib="$(meminfo_kib SwapTotal)" \
+      || [[ ! "${ram_kib}" =~ ^[0-9]+$ || ! "${swap_kib}" =~ ^[0-9]+$ ]]; then
+    log_error "Could not determine RAM and swap size. Skipping swap setup."
+    return 0
+  fi
+  local -ir TOTAL_KIB=$(( ram_kib + swap_kib ))
+  if (( TOTAL_KIB >= MIN_MEMORY_PLUS_SWAP_KIB )); then
+    return 0
+  fi
+  if [[ -e "${SWAP_FILE}" || -L "${SWAP_FILE}" ]]; then
+    log_error "RAM and swap total less than 2 GiB, but ${SWAP_FILE} already exists. Not adding swap."
+    return 0
+  fi
+  if ! page_size="$(getconf PAGESIZE)"; then
+    log_error "Could not determine system page size. Skipping swap setup."
+    return 0
+  fi
+  # The first page holds the swap header and is not usable as swap.
+  local -ir SWAP_MIB=$(( (MIN_MEMORY_PLUS_SWAP_KIB - TOTAL_KIB + page_size / 1024 + 1023) / 1024 ))
+  if ! confirm "This server has $(( ram_kib / 1024 )) MiB of RAM and $(( swap_kib / 1024 )) MiB of swap. Outline may run out of memory with less than 2 GiB in total. Would you like to add a ${SWAP_MIB} MiB swap file at ${SWAP_FILE}?"; then
+    return 0
+  fi
+  if ! run_step "Adding ${SWAP_MIB} MiB of swap" add_swap_file "${SWAP_MIB}"; then
+    log_error "Could not finish configuring swap. Continuing installation."
+  fi
 }
 
 function verify_docker_running() {
@@ -454,6 +518,8 @@ install_shadowbox() {
     log_error "Unsupported machine type: ${MACHINE_TYPE}. Supported architectures: x86_64, aarch64/arm64."
     exit 1
   fi
+
+  maybe_add_swap
 
   # Make sure we don't leak readable files to other users.
   umask 0007
