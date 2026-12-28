@@ -107,7 +107,15 @@ describe('bytesToDisplayDataAmount', () => {
       makeDisplayDataAmount(1500, 'MB')
     );
   });
-  it('keeps the limit when converting to a DisplayDataAmount and back', () => {
+  it('rounds down to whole MB', () => {
+    expect(formatting.bytesToDisplayDataAmount(1.0005 * 10 ** 9)).toEqual(
+      makeDisplayDataAmount(1, 'GB')
+    );
+    expect(formatting.bytesToDisplayDataAmount(1500.5 * 10 ** 6)).toEqual(
+      makeDisplayDataAmount(1500, 'MB')
+    );
+  });
+  it('keeps whole MB limits when converting to a DisplayDataAmount and back', () => {
     for (const megabytes of [0, 1, 999, 1000, 1001, 1500, 2000, 50000]) {
       const bytes = megabytes * 10 ** 6;
       expect(
