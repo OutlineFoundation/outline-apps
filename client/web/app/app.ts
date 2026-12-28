@@ -202,6 +202,13 @@ export class App {
           this.setAppearance(event.detail.appearance);
         }
       );
+      matchMedia('(prefers-color-scheme: dark)').addEventListener(
+        'change',
+        () =>
+          this.setAppearance(
+            this.settings.get(SettingsKey.APPEARANCE) as Appearance
+          )
+      );
     }
 
     // Register handlers for events published to our event queue.
