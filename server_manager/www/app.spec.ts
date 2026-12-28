@@ -237,6 +237,28 @@ describe('App', () => {
     }, 100);
   });
 
+  it('suggests a default data limit in whole GB', async () => {
+    const SERVER_ID = 'fake-manual-server-api-url-1';
+    const manualServerRepo = new FakeManualServerRepository();
+    const server = await manualServerRepo.addServer({
+      certSha256: 'cert',
+      apiUrl: SERVER_ID,
+    });
+    // 1 TB split over 30 keys is 33.33 GB per key.
+    for (let i = 0; i < 30; i++) {
+      await server.addAccessKey();
+    }
+
+    const appRoot = document.getElementById('appRoot') as AppRoot;
+    const app = createTestApp(appRoot, undefined, manualServerRepo);
+    await app.start();
+    await app.showServer(server);
+    const view = await appRoot.getServerView(SERVER_ID);
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    expect(view.defaultDataLimitBytes).toEqual(33 * 10 ** 9);
+  });
+
   it('shows selected server and access keys for non-semantic version server', async done => {
     const SERVER_ID = 'fake-manual-server-api-url-1';
     const manualServerRepo = new FakeManualServerRepository();

@@ -107,6 +107,9 @@ async function computeDefaultDataLimit(
       (serverTransferCapacity.terabytes * 10 ** 12) / (accessKeys.length || 1);
     if (dataLimitBytes > MAX_ACCESS_KEY_DATA_LIMIT_BYTES) {
       dataLimitBytes = MAX_ACCESS_KEY_DATA_LIMIT_BYTES;
+    } else if (dataLimitBytes >= 10 ** 9) {
+      // Suggest a whole number of GB.
+      dataLimitBytes = Math.floor(dataLimitBytes / 10 ** 9) * 10 ** 9;
     }
     return {bytes: dataLimitBytes};
   } catch (e) {
