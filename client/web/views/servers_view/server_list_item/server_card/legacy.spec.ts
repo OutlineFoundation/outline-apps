@@ -21,11 +21,7 @@ import {ServerConnectionType, ServerListItem, ServerListItemEvent} from '..';
 import {localize} from '../../../../testing/localize';
 import {ServerConnectionState} from '../../server_connection_indicator';
 
-// Regression tests for the accessibility of the connect control in the hero
-// card (issue #2670): a VoiceOver user reported that the connect "button" was
-// announced over a large, misplaced area and could not be activated. The fix
-// keeps the connection indicator decorative and routes the connect action
-// through the labeled footer button, which is a real, operable control.
+// Regression tests for https://github.com/OutlineFoundation/outline-apps/issues/2670.
 describe('ServerHeroCard connect control accessibility', () => {
   let el: ServerHeroCard;
 
@@ -57,10 +53,7 @@ describe('ServerHeroCard connect control accessibility', () => {
       'server-connection-indicator'
     )!;
 
-    // Hidden from assistive technology so VoiceOver does not announce a large,
-    // misplaced phantom "button" over the indicator.
     expect(indicator.getAttribute('aria-hidden')).toBe('true');
-    // Not a focusable control: no button role and no tab stop.
     expect(indicator.hasAttribute('role')).toBe(false);
     expect(indicator.hasAttribute('tabindex')).toBe(false);
   });
@@ -74,14 +67,15 @@ describe('ServerHeroCard connect control accessibility', () => {
     );
   });
 
-  it('dispatches a connect event when the connect button is activated', async () => {
-    const connectButton = el.shadowRoot!.querySelector(
-      'md-text-button'
-    ) as HTMLElement;
+  it('dispatches a connect event from the focused button', async () => {
+    const connectButton = el.shadowRoot!.querySelector('md-text-button')!;
+    connectButton.focus();
+    // The native button inside, which the browser operates with the keyboard.
+    const focused = connectButton.shadowRoot!.activeElement as HTMLElement;
+    expect(focused).toBeInstanceOf(HTMLButtonElement);
+
     const listener = oneEvent(el, ServerListItemEvent.CONNECT);
-
-    connectButton.click();
-
+    focused.click();
     const {detail} = await listener;
     expect(detail.serverId).toBe(server.id);
   });

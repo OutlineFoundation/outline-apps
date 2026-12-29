@@ -402,6 +402,8 @@ export class ServerHeroCard
       `${this.server.connectionState}-server-state`
     );
 
+    // The indicator is decorative: the footer button is the accessible control.
+    // Clicking the indicator still works, for pointer users.
     return html`
       <div class="card">
         <div class="card-metadata" aria-labelledby="server-name">
@@ -409,14 +411,6 @@ export class ServerHeroCard
         </div>
         ${elements.menuButton}
         <div class="card-connection-button-container">
-          <!--
-            The connection indicator is a decorative visualization of the
-            connection state. It is hidden from assistive technology and is not
-            a focusable control: the labeled "Connect"/"Disconnect" button in
-            the footer is the accessible, keyboard- and VoiceOver-operable
-            control. A pointer click on the indicator is kept as a convenience
-            affordance for sighted users. See issue #2670.
-          -->
           <server-connection-indicator
             @click="${!this.server.errorMessageId && dispatchers.connectToggle}"
             connection-state="${this.server.connectionState}"
