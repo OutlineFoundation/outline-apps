@@ -24,5 +24,3 @@ const ManagementHttp = registerPlugin<ManagementHttpPlugin>('ManagementHttp', {
 
 export * from './definitions';
 export {ManagementHttp};
-export {makeManagementFetcher} from './fetcher';
-export type {Fetcher, HttpRequest, HttpResponse} from './fetcher';

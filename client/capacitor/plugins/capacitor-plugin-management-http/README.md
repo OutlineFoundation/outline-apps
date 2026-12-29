@@ -16,9 +16,8 @@ constraints make it impossible to call that API from the WebView directly:
 
 So the request must be made from **native code**. This plugin does exactly that
 on iOS and Android, pinning the certificate the same way the desktop Outline
-Manager (and a native mobile manager) already do. It is the one native piece a
-cross-platform Capacitor manager needs; the rest of the manager can be shared
-web UI.
+Manager does. It is used by the Outline Manager app in
+`server_manager/capacitor`.
 
 ## API
 
@@ -44,11 +43,9 @@ const res = await ManagementHttp.request({
 Both platforms compute the **SHA-256 of the server's leaf certificate (DER
 encoding)**, format it as uppercase hex, and compare it to the normalized
 `certSha256` (`:` / spaces / case tolerated). The fingerprint is the only thing
-trusted — no system trust store, no CA. Keep the management config in secure
-storage (iOS Keychain / Android Keystore); it grants full control of the server.
+trusted — no system trust store, no CA.
 
-## Status
+## Web
 
-Scaffolding only — not yet wired into an app target. The web implementation is a
-stub that throws, because pinned requests are not possible in a browser; use the
-in-memory demo/mock server for web.
+The web implementation is a stub that throws, because a browser cannot make
+pinned requests.

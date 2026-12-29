@@ -9,6 +9,7 @@
   },
   "include": [
     "src",
+    "plugins/capacitor-plugin-management-http/src",
     "plugins/capacitor-plugin-outline/src",
     "webpack.config.js",
     "build.action.mjs",

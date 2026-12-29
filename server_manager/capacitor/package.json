@@ -2,7 +2,7 @@
   "name": "@outline/manager-capacitor",
   "productName": "Outline Manager",
   "version": "0.0.0-debug",
-  "description": "Cross-platform (Capacitor) Outline Manager — scaffold",
+  "description": "Outline Manager for iOS and Android",
   "private": true,
   "type": "module",
   "keywords": [
