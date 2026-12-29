@@ -1,16 +1,9 @@
 /node_modules
 /output
-/platforms
-/plugins
-/third_party/Potatso/Pods
 /www
 coverage
 info.txt
-keystore.p12
 obj/
-Outline.apk
-Outline.apks
 packages/
 toc.pb
-universal.apk
 xcuserdata/
