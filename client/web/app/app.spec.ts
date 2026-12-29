@@ -12,7 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {unwrapInvite, isOutlineAccessKey} from './app';
+import {InMemoryStorage} from '@outline/infrastructure/memory_storage';
+
+import {App, unwrapInvite, isOutlineAccessKey} from './app';
+import {EnvironmentVariables} from './environment';
+import {Appearance, Settings, SettingsKey} from './settings';
+import {EventQueue} from '../model/events';
+import {Server, ServerRepository} from '../model/server';
+import {OutlineErrorReporter} from '../shared/error_reporter';
 
 describe('unwrapInvite', () => {
   it('ignores empty string', () => {
@@ -66,4 +73,88 @@ describe('isOutlineAccessKey', () => {
     expect(
       isOutlineAccessKey('ssconf://my.cool.server.com:3423#veryfast')
     ).toBe(true));
+});
+
+describe('App appearance', () => {
+  const documentClassList = document.documentElement.classList;
+  let systemTheme: EventTarget & {matches: boolean};
+  let settings: Settings;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let rootEl: any;
+
+  function setSystemDark(matches: boolean) {
+    systemTheme.matches = matches;
+    systemTheme.dispatchEvent(new Event('change'));
+  }
+
+  function expectDarkMode(isDark: boolean) {
+    expect(rootEl.darkMode).toBe(isDark);
+    expect(documentClassList.contains('dark')).toBe(isDark);
+  }
+
+  function startApp() {
+    new App(
+      new EventQueue(),
+      {getAll: (): Server[] => []} as unknown as ServerRepository,
+      rootEl,
+      false,
+      undefined,
+      {getContents: async () => '', setListener: () => {}},
+      {} as OutlineErrorReporter,
+      settings,
+      {} as EnvironmentVariables,
+      {setListener: () => {}},
+      {installVpn: async () => {}},
+      () => {},
+      document.implementation.createHTMLDocument()
+    );
+  }
+
+  beforeEach(() => {
+    systemTheme = Object.assign(new EventTarget(), {matches: true});
+    spyOn(window, 'matchMedia')
+      .withArgs('(prefers-color-scheme: dark)')
+      .and.returnValue(systemTheme as unknown as MediaQueryList);
+    settings = new Settings(new InMemoryStorage());
+    rootEl = Object.assign(new EventTarget(), {
+      localize: (key: string) => key,
+      $: {serversView: new EventTarget(), addServerView: {}, privacyView: {}},
+    });
+  });
+
+  afterEach(() => documentClassList.remove('dark'));
+
+  it('follows system theme changes when no appearance was chosen', () => {
+    startApp();
+    expectDarkMode(true);
+
+    setSystemDark(false);
+    expectDarkMode(false);
+
+    setSystemDark(true);
+    expectDarkMode(true);
+    expect(rootEl.selectedAppearance).toBe(Appearance.SYSTEM);
+  });
+
+  it('ignores system theme changes when an appearance was chosen', () => {
+    settings.set(SettingsKey.APPEARANCE, Appearance.DARK);
+    startApp();
+
+    setSystemDark(false);
+    expectDarkMode(true);
+    expect(rootEl.selectedAppearance).toBe(Appearance.DARK);
+  });
+
+  it('follows system theme changes again after switching back to system', () => {
+    settings.set(SettingsKey.APPEARANCE, Appearance.DARK);
+    startApp();
+
+    rootEl.dispatchEvent(
+      new CustomEvent('SetAppearanceRequested', {
+        detail: {appearance: Appearance.SYSTEM},
+      })
+    );
+    setSystemDark(false);
+    expectDarkMode(false);
+  });
 });
