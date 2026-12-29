@@ -945,7 +945,7 @@ export class App {
       const host = server.getHost();
       view.monthlyCost = host.getMonthlyCost()?.usd;
       view.monthlyOutboundTransferBytes =
-        host.getMonthlyOutboundTransferLimit()?.terabytes * 10 ** 12;
+        (host.getMonthlyOutboundTransferLimit()?.terabytes ?? 0) * 10 ** 12;
       view.cloudLocation = host.getCloudLocation();
     }
 
