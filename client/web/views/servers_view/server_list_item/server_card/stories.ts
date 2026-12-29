@@ -54,7 +54,10 @@ export const Example = ({server, basicAccess}: ServerCard) => html`
 
 export const HeroCard = ({server}: ServerCard) => html`
   <div style="width: 320px; height: 360px;">
-    <server-hero-card .localize=${localize} .server=${server}></server-hero-card>
+    <server-hero-card
+      .localize=${localize}
+      .server=${server}
+    ></server-hero-card>
   </div>
 `;
 
