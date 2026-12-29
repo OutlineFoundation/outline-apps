@@ -4,4 +4,4 @@ project(':capacitor-android').projectDir = new File('../../../node_modules/@capa
 
 
 include ':capacitor-plugin-management-http'
-project(':capacitor-plugin-management-http').projectDir = new File('../../../client/capacitor/plugins/capacitor-plugin-management-http/android')
+project(':capacitor-plugin-management-http').projectDir = new File('../plugins/capacitor-plugin-management-http/android')

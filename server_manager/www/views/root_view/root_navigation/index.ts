@@ -104,6 +104,15 @@ export class RootNavigation extends LitElement {
       transform: translateX(100%);
     }
 
+    /* Keeps the content clear of a display cutout in landscape. */
+    nav.left > * {
+      padding-left: env(safe-area-inset-left, 0px);
+    }
+
+    nav.right > * {
+      padding-right: env(safe-area-inset-right, 0px);
+    }
+
     .open nav {
       transform: translateX(0);
       visibility: visible;

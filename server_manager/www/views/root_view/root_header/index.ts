@@ -14,6 +14,7 @@
 import '@material/web/icon/icon.js';
 import '@material/web/iconbutton/icon-button.js';
 
+import type {Localizer} from '@outline/infrastructure/i18n';
 import {LitElement, html, css} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 import {classMap} from 'lit/directives/class-map.js';
@@ -24,6 +25,7 @@ export class RootHeader extends LitElement {
   @property({type: String}) title = '';
   @property({type: Boolean}) showBackButton = false;
   @property({type: Boolean}) showAddButton = false;
+  @property({type: Object}) localize: Localizer = msg => msg;
 
   static styles = css`
     header {
@@ -59,14 +61,21 @@ export class RootHeader extends LitElement {
   render() {
     return html`<header>
       ${this.showBackButton
-        ? html`<md-icon-button @click=${this.returnHome}>
+        ? html`<md-icon-button
+            aria-label=${this.localize('back-button-aria-label')}
+            @click=${this.returnHome}
+          >
             <md-icon>arrow_back</md-icon>
           </md-icon-button>`
-        : html`<md-icon-button @click=${this.openNavigation}>
+        : html`<md-icon-button
+            aria-label=${this.localize('menu-button-aria-label')}
+            @click=${this.openNavigation}
+          >
             <md-icon>menu</md-icon>
           </md-icon-button>`}
       <h1>${this.title || 'Outline Manager'}</h1>
       <md-icon-button
+        aria-label=${this.localize('servers-add')}
         class=${classMap({hidden: !this.showAddButton})}
         @click=${this.openAddAccessKey}
       >

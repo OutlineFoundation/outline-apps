@@ -44,7 +44,7 @@ styleElement.appendChild(
       }
       --paper-input-container-color: var(--medium-gray);
       --paper-input-container-input: {
-        color: var(--strong-text-color, #fff);
+        color: var(--strong-text-color);
       }
       --paper-input-container-invalid-color: #f28b82;
     }

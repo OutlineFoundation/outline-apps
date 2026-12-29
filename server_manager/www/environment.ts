@@ -12,16 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-/**
- * Minimal, dependency-free view of the Capacitor runtime bridge that the native
- * iOS/Android host injects on `window`. We talk to it through this global rather
- * than importing `@capacitor/core`, mirroring how the Electron and browser
- * builds expose `fetchWithPin` as a global (see `types/preload.d.ts`). This
- * keeps the manager's web build decoupled from the Capacitor packages.
- */
+// The parts of the Capacitor bridge that the native iOS and Android hosts inject
+// on `window`. Using the global, as with the Electron build's `fetchWithPin`,
+// keeps the Capacitor packages out of the Manager's web build.
 
-/** Options accepted by the native `ManagementHttp` cert-pinning plugin. */
-export interface ManagementHttpRequest {
+interface ManagementHttpRequest {
   method: string;
   url: string;
   /** Hex SHA-256 of the server's expected leaf certificate. */
@@ -30,7 +25,7 @@ export interface ManagementHttpRequest {
   body?: string;
 }
 
-export interface ManagementHttpResponse {
+interface ManagementHttpResponse {
   status: number;
   body?: string;
 }
@@ -53,15 +48,12 @@ declare global {
   }
 }
 
-/** Whether the manager is running inside the native Capacitor host. */
+/** Whether the Manager is running in the iOS or Android app. */
 export function isCapacitorNative(): boolean {
   return Boolean(window.Capacitor?.isNativePlatform?.());
 }
 
-/**
- * The native cert-pinning HTTP plugin, if the Capacitor host registered it.
- * Returns `undefined` on the web, where callers should fall back to `fetch`.
- */
+/** The native certificate-pinning plugin; undefined outside the mobile apps. */
 export function getManagementHttp(): ManagementHttpPlugin | undefined {
   return window.Capacitor?.Plugins?.ManagementHttp;
 }

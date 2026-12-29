@@ -21,6 +21,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -31,6 +32,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -43,13 +45,7 @@ import javax.net.ssl.X509TrustManager;
 /**
  * Capacitor plugin that performs HTTPS requests to an Outline server's
  * self-signed management API, pinning the connection to the certificate
- * fingerprint from the management config.
- *
- * <p>The WebView's browser cannot trust a self-signed certificate (and a
- * cross-origin call would be blocked by CORS), so the management API is reached
- * from native code here. The server is trusted only when its leaf certificate's
- * SHA-256 (DER) matches the expected fingerprint — the same check the iOS
- * {@code CertPinningDelegate} and the desktop Outline Manager perform.
+ * fingerprint from the management config. See the README for the reasons.
  */
 @CapacitorPlugin(name = "ManagementHttp")
 public class ManagementHttpPlugin extends Plugin {
@@ -62,13 +58,18 @@ public class ManagementHttpPlugin extends Plugin {
             call.reject("A valid 'url' is required.");
             return;
         }
+        // Plain HTTP has no certificate to pin.
+        if (!urlString.toLowerCase(Locale.ROOT).startsWith("https://")) {
+            call.reject("The 'url' must use HTTPS.");
+            return;
+        }
         final String certSha256 = call.getString("certSha256");
-        if (certSha256 == null) {
+        if (certSha256 == null || certSha256.isEmpty()) {
             call.reject("'certSha256' is required to pin the server certificate.");
             return;
         }
         final String expectedHex =
-            certSha256.replace(":", "").replace(" ", "").toUpperCase();
+            certSha256.replace(":", "").replace(" ", "").toUpperCase(Locale.ROOT);
         final String method = call.getString("method", "GET");
 
         executor.execute(() -> {
@@ -125,7 +126,7 @@ public class ManagementHttpPlugin extends Plugin {
     }
 
     /** Reads an entire stream as UTF-8 text, preserving its exact contents. */
-    private static String readAll(InputStream stream) throws java.io.IOException {
+    private static String readAll(InputStream stream) throws IOException {
         if (stream == null) {
             return "";
         }

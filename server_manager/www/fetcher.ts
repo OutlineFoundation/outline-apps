@@ -34,13 +34,9 @@ function binaryToHex(binary: string): string {
 }
 
 /**
- * Cert-pinned fetcher for the native Capacitor hosts (iOS/Android). Routes the
- * request through the `ManagementHttp` plugin — the mobile counterpart to the
- * Electron build's `fetchWithPin` — so WKWebView's inability to pin a
- * self-signed server certificate is bypassed by native code.
+ * The mobile counterpart of the Electron build's `fetchWithPin`.
  *
- * @param fingerprint The expected leaf certificate hash, in binary encoding (as
- *   produced by `hexToString`); converted back to the hex form the plugin wants.
+ * @param fingerprint A SHA-256 hash of the expected leaf certificate, in binary encoding.
  */
 function fetchViaCapacitor(
   request: HttpRequest,

@@ -16,9 +16,11 @@
 
 package com.chuanbei.outlinemanager;
 
+import android.graphics.Color;
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.SystemBarStyle;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -30,7 +32,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
+        // The bars are dark in both themes. The default style would turn their icons
+        // dark as well when the device is rotated.
+        final SystemBarStyle barStyle = SystemBarStyle.dark(Color.TRANSPARENT);
+        EdgeToEdge.enable(this, barStyle, barStyle);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override

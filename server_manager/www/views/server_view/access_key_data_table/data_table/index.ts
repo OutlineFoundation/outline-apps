@@ -272,7 +272,7 @@ export class DataTable<T extends object> extends LitElement {
         This max-width value is currently entirely dependent on the contents of the window from which the 
         table is rendered. Convert this to a container query once we upgrade electron so it's reusable.
     */
-    @media (max-width: 900px) {
+    @media (max-width: 900px), (max-height: 599px) and (pointer: coarse) {
       table {
         grid-template-columns: auto;
       }
@@ -319,10 +319,6 @@ export class DataTable<T extends object> extends LitElement {
       table {
         background: none;
         gap: var(--outline-gutter);
-      }
-
-      thead {
-        display: none;
       }
 
       /* Each row is a card with a footer, like the Outline Client's

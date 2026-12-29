@@ -12,7 +12,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "capacitor", path: "../../../../../node_modules/@capacitor/ios"),
-        .package(name: "CapacitorPluginManagementHttp", path: "../../../../../client/capacitor/plugins/capacitor-plugin-management-http")
+        .package(name: "CapacitorPluginManagementHttp", path: "../../../plugins/capacitor-plugin-management-http")
     ],
     targets: [
         .target(

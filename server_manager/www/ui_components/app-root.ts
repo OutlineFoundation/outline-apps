@@ -521,7 +521,7 @@ export class AppRoot extends polymerElementWithLocalize {
         </app-drawer>
 
         <app-header-layout>
-          <root-header title\$="[[_computePageTitle(currentPage, localize)]]" show-back-button="[[_computeShouldShowBackButton(currentPage)]]" show-add-button="[[!_computeShouldShowBackButton(currentPage)]]"></root-header>
+          <root-header localize="[[localize]]" title\$="[[_computePageTitle(currentPage, localize)]]" show-back-button="[[_computeShouldShowBackButton(currentPage)]]" show-add-button="[[!_computeShouldShowBackButton(currentPage)]]"></root-header>
           <div class="app-container">
             <iron-pages attr-for-selected="id" selected="{{ currentPage }}">
               <outline-intro-step id="intro" digital-ocean-account-name="{{digitalOceanAccount.name}}" gcp-account-name="{{gcpAccount.name}}" localize="[[localize]]"></outline-intro-step>
@@ -1045,6 +1045,11 @@ export class AppRoot extends polymerElementWithLocalize {
     this.currentPage = this.selectedServerId ? 'serverView' : 'intro';
   }
 
+  private showPage(page: string) {
+    this.currentPage = page;
+    window.scrollTo(0, 0);
+  }
+
   /** Handles the page changes requested by root-header and root-navigation. */
   handleChangePage(event: CustomEvent) {
     this.setNavigationOpen(false);
@@ -1059,12 +1064,10 @@ export class AppRoot extends polymerElementWithLocalize {
         this.aboutTapped();
         break;
       case 'language':
-        this.currentPage = 'languageView';
-        window.scrollTo(0, 0);
+        this.showPage('languageView');
         break;
       case 'appearance':
-        this.currentPage = 'appearanceView';
-        window.scrollTo(0, 0);
+        this.showPage('appearanceView');
         break;
       case 'licenses':
         this.showLicensesTapped();

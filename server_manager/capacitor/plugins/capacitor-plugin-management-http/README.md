@@ -21,17 +21,18 @@ Manager does. It is used by the Outline Manager app in
 
 ## API
 
-```ts
-import {ManagementHttp} from 'capacitor-plugin-management-http';
+The plugin has native code only. The Manager's web code calls it through the
+global that Capacitor injects, and declares its types in
+`server_manager/www/environment.ts`:
 
-const res = await ManagementHttp.request({
+```ts
+const {status, body} = await window.Capacitor.Plugins.ManagementHttp.request({
   method: 'GET',
   url: 'https://<host>:<port>/<secret>/access-keys',
   certSha256: '<fingerprint from the management config>',
   // headers?: Record<string, string>
   // body?: string  // JSON string for POST/PUT
 });
-// res.status: number, res.body: string
 ```
 
 - A **pin mismatch or transport error rejects** the promise.
@@ -40,12 +41,6 @@ const res = await ManagementHttp.request({
 
 ## Trust model
 
-Both platforms compute the **SHA-256 of the server's leaf certificate (DER
-encoding)**, format it as uppercase hex, and compare it to the normalized
-`certSha256` (`:` / spaces / case tolerated). The fingerprint is the only thing
-trusted — no system trust store, no CA.
-
-## Web
-
-The web implementation is a stub that throws, because a browser cannot make
-pinned requests.
+Both platforms compute the SHA-256 of the server's leaf certificate (DER
+encoding) and compare it with `certSha256`, ignoring case, `:` and spaces. The
+fingerprint is the only thing trusted: no system trust store, no CA.

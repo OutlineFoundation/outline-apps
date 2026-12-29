@@ -17,12 +17,7 @@ import Foundation
 
 /// Capacitor plugin that performs HTTPS requests to an Outline server's
 /// self-signed management API, pinning the connection to the certificate
-/// fingerprint from the management config.
-///
-/// The browser inside the WebView cannot trust a self-signed certificate (and a
-/// cross-origin call would be blocked by CORS), so the management API must be
-/// reached from native code. Each request runs on its own pinned `URLSession`,
-/// mirroring the desktop Outline Manager's trust-on-first-use.
+/// fingerprint from the management config. See the README for the reasons.
 @objc(ManagementHttpPlugin)
 public class ManagementHttpPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "ManagementHttpPlugin"

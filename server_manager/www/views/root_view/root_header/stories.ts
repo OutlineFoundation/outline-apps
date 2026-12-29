@@ -28,6 +28,7 @@ export default {
 
 export const Example = ({title, showBackButton, showAddButton}: RootHeader) =>
   html`<root-header
+    .localize=${(msgId: string) => msgId}
     .title=${title}
     .showBackButton=${showBackButton}
     .showAddButton=${showAddButton}
