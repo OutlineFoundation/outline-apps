@@ -56,6 +56,21 @@ describe('App', () => {
       return appRoot;
     };
 
+    it('goes back while a notification is showing', async () => {
+      const appRoot = await startAppWithServer();
+      appRoot.currentPage = 'languageView';
+      const toastOpened = new Promise(resolve =>
+        appRoot.$.toast.addEventListener('iron-overlay-opened', resolve, {
+          once: true,
+        })
+      );
+      appRoot.showNotification('message');
+      await toastOpened;
+
+      expect(pressBack()).toBeTrue();
+      expect(appRoot.currentPage).toEqual('serverView');
+    });
+
     it('leaves the app from the server page', async () => {
       const appRoot = await startAppWithServer();
       expect(pressBack()).toBeFalse();

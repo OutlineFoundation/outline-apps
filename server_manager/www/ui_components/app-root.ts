@@ -88,6 +88,7 @@ declare module '@polymer/iron-overlay-behavior/iron-overlay-manager' {
   // Missing from the package's own typings.
   export const IronOverlayManager: {
     currentOverlay(): Element | undefined;
+    removeOverlay(overlay: Element): void;
   };
 }
 
@@ -1000,6 +1001,8 @@ export class AppRoot extends polymerElementWithLocalize {
    * page. Returns false if there is nothing to go back to.
    */
   private goBack(): boolean {
+    // The toast counts as an overlay, but it is not something to go back from.
+    IronOverlayManager.removeOverlay(this.$.toast);
     const overlay = IronOverlayManager.currentOverlay() as
       | (HTMLElement & IronOverlayBehavior)
       | undefined;
