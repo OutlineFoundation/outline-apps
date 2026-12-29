@@ -151,7 +151,7 @@ export class ContactView extends LitElement {
   errorReporter: OutlineErrorReporter;
 
   @state() private selectedIssueType: IssueType = IssueType.GENERAL;
-  private formValues: Partial<FormValues> = {};
+  @state() private formValues: Partial<FormValues> = {};
   private readonly formRef: Ref<SupportForm> = createRef();
   @state() private isFormSubmitting = false;
 
