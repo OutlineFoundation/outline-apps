@@ -15,6 +15,7 @@ import {html} from 'lit';
 
 import './index';
 import type {RootHeader} from './index';
+import {localize} from '../../../testing/localize';
 
 export default {
   title: 'Client/Root View/Root Header',
@@ -28,6 +29,7 @@ export default {
 
 export const Example = ({title, showBackButton, showAddButton}: RootHeader) =>
   html`<root-header
+    .localize=${localize}
     .title=${title}
     .showBackButton=${showBackButton}
     .showAddButton=${showAddButton}
