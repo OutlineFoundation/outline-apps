@@ -151,15 +151,19 @@ export function displayDataAmountToBytes(
 }
 
 /**
+ * Uses GB only for whole numbers of GB, since the result fills editable inputs and saving a
+ * rounded value would change the limit.
+ *
  * @param bytes
- * @returns A DisplayDataAmount representing the number of bytes
+ * @returns A DisplayDataAmount representing the number of bytes, rounded down to whole MB
  */
 export function bytesToDisplayDataAmount(bytes: number): DisplayDataAmount {
   if (bytes === null || bytes === undefined) {
     return null;
   }
-  if (bytes >= 10 ** 9) {
-    return {value: Math.floor(bytes / 10 ** 9), unit: 'GB'};
+  const megabytes = Math.floor(bytes / 10 ** 6);
+  if (megabytes >= 1000 && megabytes % 1000 === 0) {
+    return {value: megabytes / 1000, unit: 'GB'};
   }
-  return {value: Math.floor(bytes / 10 ** 6), unit: 'MB'};
+  return {value: megabytes, unit: 'MB'};
 }
