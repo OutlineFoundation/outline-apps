@@ -58,13 +58,13 @@ export class RootHeader extends LitElement {
     return html`<header>
       ${this.showBackButton
         ? html`<md-icon-button
-            aria-label=${this.localize('back-button-label')}
+            aria-label=${this.localize('back-button-aria-label')}
             @click=${this.returnHome}
           >
             <md-icon>arrow_back</md-icon>
           </md-icon-button>`
         : html`<md-icon-button
-            aria-label=${this.localize('menu-button-label')}
+            aria-label=${this.localize('menu-button-aria-label')}
             @click=${this.openNavigation}
           >
             <md-icon>menu</md-icon>

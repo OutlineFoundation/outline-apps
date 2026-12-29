@@ -315,7 +315,7 @@ export class ServerCard extends LitElement implements ServerListItemElement {
         </div>
         <md-icon-button
           class="card-menu-button"
-          aria-label=${this.localize('server-options-button-label')}
+          aria-label=${this.localize('server-options-button-aria-label')}
           @click=${this.openMenu}
         >
           <md-icon>more_vert</md-icon>
@@ -431,7 +431,7 @@ export class ServerCard extends LitElement implements ServerListItemElement {
         >
       </div>
       <md-icon-button
-        aria-label=${this.localize('connection-info-button-label')}
+        aria-label=${this.localize('connection-info-button-aria-label')}
         @click=${this.openInfo}
       >
         <md-icon>info</md-icon>

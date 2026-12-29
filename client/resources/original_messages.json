@@ -108,7 +108,7 @@
     "desciption": "The text on a button to confirm the current operation.",
     "message": "Confirm"
   },
-  "back_button_label": {
+  "back_button_aria_label": {
     "description": "Accessibility label (read by screen readers such as VoiceOver) for the header button that returns to the previous screen.",
     "message": "Back"
   },
@@ -136,7 +136,7 @@
     "description": "Message shown to users who are trying to contact support about an unsupported issue.",
     "message": "The Outline team does not collect payment. Please contact the person who gave you the access key to address this issue."
   },
-  "connection_info_button_label": {
+  "connection_info_button_aria_label": {
     "description": "Accessibility label (read by screen readers such as VoiceOver) for the button on a server card that opens information about the connection's level of protection.",
     "message": "Connection information"
   },
@@ -489,7 +489,7 @@
       }
     }
   },
-  "menu_button_label": {
+  "menu_button_aria_label": {
     "description": "Accessibility label (read by screen readers such as VoiceOver) for the header button that opens the main navigation menu.",
     "message": "Menu"
   },
@@ -671,7 +671,7 @@
     "description": "The title of a dialog box explaining what 'Proxyless Access' means for a server connection.",
     "message": "Limited Protection: Proxyless Access Information"
   },
-  "server_options_button_label": {
+  "server_options_button_aria_label": {
     "description": "Accessibility label (read by screen readers such as VoiceOver) for the button on a server card that opens options such as rename and forget.",
     "message": "Server options"
   },
