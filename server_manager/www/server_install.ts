@@ -45,11 +45,16 @@ export function getShellExportCommands(
 }
 
 function bashEscape(s: string): string {
-  // Replace each non-ASCII character with a unicode escape sequence that
-  // is understood by bash.  This avoids an apparent bug in DigitalOcean's
-  // handling of unicode characters in the user_data value.
-  return s.replace(
-    /\P{ASCII}/gu,
-    c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')
+  // Replace everything except ASCII letters, digits and spaces with the octal
+  // escapes of its UTF-8 bytes. Quotes, backslashes and "%" are then safe in the
+  // single-quoted printf format, and unlike "\u", octal escapes are part of POSIX
+  // printf (the DigitalOcean script runs under /bin/sh). It also avoids an
+  // apparent bug in DigitalOcean's handling of unicode characters in the
+  // user_data value.
+  return s.replace(/[^A-Za-z0-9 ]+/g, chars =>
+    Array.from(
+      new TextEncoder().encode(chars),
+      byte => '\\' + byte.toString(8).padStart(3, '0')
+    ).join('')
   );
 }
