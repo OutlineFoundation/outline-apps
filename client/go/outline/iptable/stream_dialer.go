@@ -17,26 +17,9 @@ package iptable
 import (
 	"context"
 	"fmt"
-	"net"
-	"net/netip"
 
 	"golang.getoutline.org/sdk/transport"
 )
-
-func lookupInTable[D any](table IPTable[D], address string) D {
-	host := address
-	if _host, _, err := net.SplitHostPort(address); err == nil {
-		host = _host
-	}
-
-	ip, err := netip.ParseAddr(host)
-	if err == nil {
-		return table.Lookup(ip)
-	}
-
-	var zeroD D
-	return zeroD
-}
 
 // StreamDialer is a [transport.StreamDialer] that routes connections
 // based on the destination IP address using an [IPTable].
@@ -66,15 +49,9 @@ func NewStreamDialer(table IPTable[transport.StreamDialer], fallback transport.S
 // If no specific route is found and no fallback dialer is set, or if the
 // selected dialer fails, it returns an error.
 func (dialer *StreamDialer) DialStream(ctx context.Context, address string) (transport.StreamConn, error) {
-	selectedDialer := lookupInTable(dialer.table, address)
-
-	if selectedDialer == nil && dialer.fallback != nil {
-		return dialer.fallback.DialStream(ctx, address)
-	}
-
-	if selectedDialer == nil {
+	selectedDialer, ok := lookupInTable(dialer.table, dialer.fallback, address)
+	if !ok {
 		return nil, fmt.Errorf("no dialer available for address %s", address)
 	}
-
 	return selectedDialer.DialStream(ctx, address)
 }
