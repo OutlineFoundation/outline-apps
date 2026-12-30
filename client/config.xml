@@ -31,6 +31,7 @@
 
     <!-- Android -->
     <platform name="android">
+        <preference name="Orientation" value="default" />
         <icon density="ldpi" src="resources/icons/android/icon_mdpi.png" />
         <icon density="mdpi" src="resources/icons/android/icon_mdpi.png" />
         <icon density="hdpi" src="resources/icons/android/icon_hdpi.png" />
