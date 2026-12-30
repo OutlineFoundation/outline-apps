@@ -16,6 +16,10 @@
 
 set -e
 
+if [[ "$(uname -s)" == Linux ]]; then
+  bash "${ROOT_DIR}/server_manager/install_scripts/install_server_test.sh"
+fi
+
 readonly TEST_DIR="${BUILD_DIR}/js/server_manager/"
 rm -rf "${TEST_DIR}"
 
