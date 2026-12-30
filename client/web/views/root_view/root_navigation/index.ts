@@ -12,7 +12,7 @@
 */
 
 import {Localizer} from '@outline/infrastructure/i18n';
-import {LitElement, html, css, nothing} from 'lit';
+import {LitElement, html, css, nothing, PropertyValues} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 import {classMap} from 'lit/directives/class-map.js';
 
@@ -49,6 +49,9 @@ export class RootNavigation extends LitElement {
       position: fixed;
       top: 0;
       width: 100vw;
+      /* Otherwise a long press on the backdrop selects the whole page on iOS. */
+      -webkit-user-select: none;
+      user-select: none;
     }
 
     .open.container {
@@ -68,6 +71,7 @@ export class RootNavigation extends LitElement {
       visibility: hidden;
       box-shadow: 2px 0 8px rgba(0, 0, 0, 0.2);
       overflow-y: auto;
+      outline: none;
     }
 
     md-list {
@@ -95,6 +99,8 @@ export class RootNavigation extends LitElement {
 
     .open nav {
       transform: translateX(0);
+      /* Show it at once: a hidden element can't take focus. */
+      transition: transform 0.3s ease;
       visibility: visible;
     }
 
@@ -193,15 +199,24 @@ export class RootNavigation extends LitElement {
     }
   `;
 
+  protected override updated(changedProperties: PropertyValues<this>) {
+    if (changedProperties.has('open') && this.open) {
+      this.shadowRoot?.querySelector('nav')?.focus();
+    }
+  }
+
   render() {
     return html`<div
       class="${classMap({
         container: true,
         open: this.open,
       })}"
+      @keydown=${this.closeOnEscape}
     >
       <div class="backdrop" @click=${this.close}></div>
       <nav
+        aria-label=${this.localize('menu-button-aria-label')}
+        tabindex="-1"
         class=${classMap({
           left: this.align === 'left',
           right: this.align === 'right',
@@ -298,6 +313,12 @@ export class RootNavigation extends LitElement {
         </ul>
       </nav>
     </div>`;
+  }
+
+  private closeOnEscape(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      this.close();
+    }
   }
 
   private close() {

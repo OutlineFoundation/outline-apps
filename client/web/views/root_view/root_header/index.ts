@@ -42,6 +42,7 @@ export class RootHeader extends LitElement {
       font-size: 24px;
       font-weight: 500;
       margin: 0;
+      -webkit-user-select: none;
       user-select: none;
     }
 
@@ -78,6 +79,12 @@ export class RootHeader extends LitElement {
         <md-icon>add</md-icon>
       </md-icon-button>
     </header>`;
+  }
+
+  /** Focuses the menu button, or the back button if that is showing. */
+  override async focus() {
+    await this.updateComplete;
+    this.shadowRoot?.querySelector<HTMLElement>('md-icon-button')?.focus();
   }
 
   openAddAccessKey() {

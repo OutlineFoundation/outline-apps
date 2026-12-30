@@ -326,8 +326,9 @@ export class AppRoot extends mixinBehaviors(
         pattern="/:page"
         data="{{routeData}}"
       ></app-route>
-      <div id="layout">
+      <div id="layout" inert$="[[drawerOpen]]">
         <root-header
+          id="header"
           localize="[[localize]]"
           title$="[[localize(pageTitleKey)]]"
           show-back-button="[[shouldShowBackButton]]"
@@ -388,6 +389,7 @@ export class AppRoot extends mixinBehaviors(
       <root-navigation
         localize="[[localize]]"
         id="drawer"
+        open="[[drawerOpen]]"
         show-quit="[[shouldShowQuitButton]]"
         data-collection-page-url="https://getoutline.org/policies/data-collection"
         show-appearance-view="[[showAppearanceView]]"
@@ -546,6 +548,11 @@ export class AppRoot extends mixinBehaviors(
       useKeyIfMissing: {
         type: Boolean,
         value: true,
+      },
+      drawerOpen: {
+        type: Boolean,
+        value: false,
+        observer: '_drawerOpenChanged',
       },
       appVersion: {
         type: String,
@@ -775,11 +782,17 @@ export class AppRoot extends mixinBehaviors(
   }
 
   openDrawer() {
-    this.$.drawer.open = true;
+    this.drawerOpen = true;
   }
 
   closeDrawer() {
-    this.$.drawer.open = false;
+    this.drawerOpen = false;
+  }
+
+  _drawerOpenChanged(isOpen, wasOpen) {
+    if (wasOpen && !isOpen) {
+      this.$.header.focus();
+    }
   }
 
   showToast(text, duration, buttonText, buttonHandler, buttonUrl) {
@@ -825,11 +838,12 @@ export class AppRoot extends mixinBehaviors(
   changePage(page) {
     if (this.page === page) {
       console.debug('already on page', page);
+      this.closeDrawer();
       return;
     }
     this.set('route.path', '/' + page);
 
-    this.$.drawer.open = false;
+    this.closeDrawer();
     this.$.contactView.reset();
   }
 
