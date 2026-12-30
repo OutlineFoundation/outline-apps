@@ -396,20 +396,14 @@ export class ServerHeroCard
   ];
 
   render() {
-    const {elements, dispatchers, messages} = getSharedComponents(this);
+    const {elements, dispatchers} = getSharedComponents(this);
 
     const connectionStatusText = this.localize(
       `${this.server.connectionState}-server-state`
     );
-    const connectToggleKeyboardDispatcher = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
 
-      if (event.key === 'Enter') {
-        dispatchers.connectToggle();
-      }
-    };
-
+    // The indicator is decorative: the footer button is the accessible control.
+    // Clicking the indicator still works, for pointer users.
     return html`
       <div class="card">
         <div class="card-metadata" aria-labelledby="server-name">
@@ -419,17 +413,11 @@ export class ServerHeroCard
         <div class="card-connection-button-container">
           <server-connection-indicator
             @click="${!this.server.errorMessageId && dispatchers.connectToggle}"
-            @keydown="${connectToggleKeyboardDispatcher}"
             connection-state="${this.server.connectionState}"
             ?darkMode="${this.darkMode}"
-            id="${messages.connectButton}"
-            role="button"
-            tabindex="0"
-            title="${connectionStatusText}"
+            aria-hidden="true"
           ></server-connection-indicator>
-          <label class="card-connection-label" for="${messages.connectButton}">
-            ${connectionStatusText}
-          </label>
+          <label class="card-connection-label">${connectionStatusText}</label>
         </div>
         ${elements.footer}
       </div>

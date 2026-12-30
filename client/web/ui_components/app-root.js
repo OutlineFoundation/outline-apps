@@ -68,6 +68,7 @@ import {AppLocalizeBehavior} from '@polymer/app-localize-behavior/app-localize-b
 import {PaperMenuButton} from '@polymer/paper-menu-button/paper-menu-button.js';
 import {mixinBehaviors} from '@polymer/polymer/lib/legacy/class.js';
 import {html} from '@polymer/polymer/lib/utils/html-tag.js';
+import {setCancelSyntheticClickEvents} from '@polymer/polymer/lib/utils/settings.js';
 import {PolymerElement} from '@polymer/polymer/polymer-element.js';
 
 // eslint-disable-next-line n/no-missing-import
@@ -76,6 +77,11 @@ import {DONATE_URL} from '../app/donate';
 // Workaround:
 // https://github.com/PolymerElements/paper-menu-button/issues/101#issuecomment-297856912
 PaperMenuButton.prototype.properties.restoreFocusOnClose.value = false;
+
+// VoiceOver on iOS activates a button by sending a touch to its innermost
+// element, then a click to the button. Polymer takes the click for a duplicate
+// of the touch and cancels it, so the button does nothing.
+setCancelSyntheticClickEvents(false);
 
 export class AppRoot extends mixinBehaviors(
   [AppLocalizeBehavior],
@@ -320,8 +326,9 @@ export class AppRoot extends mixinBehaviors(
         pattern="/:page"
         data="{{routeData}}"
       ></app-route>
-      <div id="layout">
+      <div id="layout" inert$="[[drawerOpen]]">
         <root-header
+          id="header"
           localize="[[localize]]"
           title$="[[localize(pageTitleKey)]]"
           show-back-button="[[shouldShowBackButton]]"
@@ -382,6 +389,7 @@ export class AppRoot extends mixinBehaviors(
       <root-navigation
         localize="[[localize]]"
         id="drawer"
+        open="[[drawerOpen]]"
         show-quit="[[shouldShowQuitButton]]"
         data-collection-page-url="https://getoutline.org/policies/data-collection"
         show-appearance-view="[[showAppearanceView]]"
@@ -412,7 +420,7 @@ export class AppRoot extends mixinBehaviors(
       <paper-toast id="toast" class="fit-bottom" no-cancel-on-esc-key="">
         <paper-button
           id="toastButton"
-          on-tap="_callToastHandler"
+          on-click="_callToastHandler"
         ></paper-button>
         <a hidden="" id="toastUrl" href="[[toastUrl]]"></a>
       </paper-toast>
@@ -540,6 +548,11 @@ export class AppRoot extends mixinBehaviors(
       useKeyIfMissing: {
         type: Boolean,
         value: true,
+      },
+      drawerOpen: {
+        type: Boolean,
+        value: false,
+        observer: '_drawerOpenChanged',
       },
       appVersion: {
         type: String,
@@ -769,11 +782,17 @@ export class AppRoot extends mixinBehaviors(
   }
 
   openDrawer() {
-    this.$.drawer.open = true;
+    this.drawerOpen = true;
   }
 
   closeDrawer() {
-    this.$.drawer.open = false;
+    this.drawerOpen = false;
+  }
+
+  _drawerOpenChanged(isOpen, wasOpen) {
+    if (wasOpen && !isOpen) {
+      this.$.header.focus();
+    }
   }
 
   showToast(text, duration, buttonText, buttonHandler, buttonUrl) {
@@ -819,11 +838,12 @@ export class AppRoot extends mixinBehaviors(
   changePage(page) {
     if (this.page === page) {
       console.debug('already on page', page);
+      this.closeDrawer();
       return;
     }
     this.set('route.path', '/' + page);
 
-    this.$.drawer.open = false;
+    this.closeDrawer();
     this.$.contactView.reset();
   }
 

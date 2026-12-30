@@ -420,11 +420,11 @@ export class App {
   }
 
   private showNavigation() {
-    this.rootEl.$.drawer.open = true;
+    this.rootEl.openDrawer();
   }
 
   private hideNavigation() {
-    this.rootEl.$.drawer.open = false;
+    this.rootEl.closeDrawer();
   }
 
   private changePage(event: CustomEvent) {

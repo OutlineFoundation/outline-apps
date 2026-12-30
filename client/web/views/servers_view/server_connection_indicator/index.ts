@@ -217,6 +217,7 @@ export class ServerConnectionIndicator extends LitElement {
             src="${circle}"
             height="100%"
             draggable="false"
+            alt=""
           />
         `
       )}
