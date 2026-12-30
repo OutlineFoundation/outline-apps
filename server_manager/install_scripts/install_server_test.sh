@@ -92,6 +92,20 @@ FAIL_SWAPON=1 maybe_add_swap <<< y > "${TEST_DIR}/output"
 assert 'activation failure removes the unconfigured file' assert_no_swap
 assert 'activation failure does not write fstab' test ! -s "${TEST_DIR}/fstab"
 
+printf '%s none swap sw,noauto 0 0\n' "${SWAP_FILE}" > "${TEST_DIR}/fstab"
+maybe_add_swap <<< y > "${TEST_DIR}/output"
+assert 'noauto is reported' grep -q 'uses noauto' "${TEST_DIR}/output"
+assert 'swap is rolled back when noauto prevents persistence' assert_no_swap
+assert 'the existing noauto entry is unchanged' \
+  test "$(cat "${TEST_DIR}/fstab")" = "${SWAP_FILE} none swap sw,noauto 0 0"
+
+printf '%s none swap sw,pri=10 0 0\n' "${SWAP_FILE}" > "${TEST_DIR}/fstab"
+maybe_add_swap <<< y > "${TEST_DIR}/output"
+assert 'an existing auto-enabled entry allows activation' test -f "${TEST_DIR}/active"
+assert 'the existing auto-enabled entry is reused' \
+  test "$(cat "${TEST_DIR}/fstab")" = "${SWAP_FILE} none swap sw,pri=10 0 0"
+rm -- "${TEST_DIR}/active" "${SWAP_FILE}"
+
 rm -- "${TEST_DIR}/fstab"
 mkdir -- "${TEST_DIR}/fstab"
 maybe_add_swap <<< y > "${TEST_DIR}/output" 2>&1

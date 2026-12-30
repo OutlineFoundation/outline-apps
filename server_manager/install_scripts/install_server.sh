@@ -151,6 +151,27 @@ function meminfo_kib() {
   awk -v key="$1:" '$1 == key { print $2; exit }' /proc/meminfo
 }
 
+function persist_swap_file() {
+  local fstab_state
+  fstab_state="$(awk -v path="${SWAP_FILE}" '
+    $1 == path && $3 == "swap" {
+      found = 1
+      if ($4 ~ /(^|,)noauto(,|$)/) noauto = 1
+    }
+    END {
+      if (noauto) print "noauto"
+      else if (found) print "enabled"
+    }' /etc/fstab)" || return
+
+  if [[ "${fstab_state}" == "noauto" ]]; then
+    log_error "The /etc/fstab swap entry for ${SWAP_FILE} uses noauto; leaving it unchanged."
+    return 1
+  fi
+  if [[ "${fstab_state}" != "enabled" ]]; then
+    printf '\n%s none swap sw 0 0\n' "${SWAP_FILE}" >> /etc/fstab
+  fi
+}
+
 function add_swap_file() {
   local -ir SIZE_MIB="$1"
   if ! (umask 077; set -o noclobber; : > "${SWAP_FILE}"); then
@@ -161,8 +182,7 @@ function add_swap_file() {
     rm -f -- "${SWAP_FILE}"
     return 1
   fi
-  if ! awk -v path="${SWAP_FILE}" '$1 == path && $3 == "swap" { found = 1 } END { exit !found }' /etc/fstab \
-      && ! printf '\n%s none swap sw 0 0\n' "${SWAP_FILE}" >> /etc/fstab; then
+  if ! persist_swap_file; then
     # Do not unlink an active swap file if rollback cannot deactivate it.
     if swapoff "${SWAP_FILE}" >&2; then
       rm -f -- "${SWAP_FILE}"
