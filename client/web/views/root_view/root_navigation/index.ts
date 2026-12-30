@@ -265,6 +265,11 @@ export class RootNavigation extends LitElement {
                 </md-list-item>
               `
             : nothing}
+          <md-list-item @click=${() => this.changePage('data-sharing')}>
+            <md-ripple></md-ripple>
+            <md-icon slot="start">insights</md-icon>
+            ${this.localize('data-sharing-page-title')}
+          </md-list-item>
           ${this.showQuit
             ? html`<md-list-item @click=${this.quit}>
                 <md-ripple></md-ripple>

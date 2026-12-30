@@ -96,6 +96,8 @@ contextBridge.exposeInMainWorld('electron', {
   // TODO: move this os definition to a platform api call in the future
   os: {
     platform: process.platform,
+    // The OS version as reported by the OS itself, for coarse metrics.
+    version: process.getSystemVersion(),
   },
   // TODO: move this clipboard definition to a platform api call as well
   clipboard: clipboard,

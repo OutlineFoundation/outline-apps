@@ -22,8 +22,9 @@ export interface Server {
   // The name of this server, as given by the user.
   name: string;
 
-  // The location to pull the session config from on each connection.
-  tunnelConfigLocation?: URL;
+  // Whether the access key is dynamic: the session config is fetched from the
+  // key provider on each connection, instead of being part of the key.
+  readonly isDynamic: boolean;
 
   // The address of the service.
   address: string;

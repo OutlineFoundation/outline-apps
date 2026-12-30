@@ -15,6 +15,7 @@ import {Browser} from '@capacitor/browser';
 import {Capacitor} from '@capacitor/core';
 import type {PluginListenerHandle} from '@capacitor/core';
 import {CapacitorPluginOutline} from '@capacitor-plugin-outline';
+import {metrics as sentryMetrics} from '@sentry/browser';
 import {AbstractClipboard} from '@web/app/clipboard';
 import type {EnvironmentVariables} from '@web/app/environment';
 import {main} from '@web/app/main';
@@ -33,6 +34,15 @@ import {UrlInterceptor} from '@web/app/url_interceptor';
 import {NoOpVpnInstaller, type VpnInstaller} from '@web/app/vpn_installer';
 import {deserializeError} from '@web/model/platform_error';
 import {SentryErrorReporter, type Tags} from '@web/shared/error_reporter';
+import {
+  type MetricsApi,
+  MetricsConsentStore,
+} from '@web/shared/metrics_reporter';
+import {
+  osMajorFromUserAgent,
+  type PlatformInfo,
+  platformNameFromCapacitor,
+} from '@web/shared/platform_info';
 
 import {CapacitorBrowserMethodChannel} from './browser_method_channel';
 import {CapacitorUrlInterceptor} from './capacitor_url_interceptor';
@@ -60,8 +70,13 @@ class CapacitorClipboard extends AbstractClipboard {
 }
 
 class CapacitorErrorReporter extends SentryErrorReporter {
-  constructor(appVersion: string, dsn: string, tags: Tags) {
-    super(appVersion, dsn, tags);
+  constructor(
+    appVersion: string,
+    dsn: string,
+    tags: Tags,
+    metricsConsent: MetricsConsentStore
+  ) {
+    super(appVersion, dsn, tags, metricsConsent);
     if (dsn) {
       CapacitorPluginOutline.initializeErrorReporting({apiKey: dsn}).catch(
         console.error
@@ -169,19 +184,36 @@ class CapacitorPlatform implements OutlinePlatform {
     return new CapacitorClipboard();
   }
 
-  getErrorReporter(env: EnvironmentVariables) {
+  getErrorReporter(
+    env: EnvironmentVariables,
+    metricsConsent: MetricsConsentStore
+  ) {
     const sharedTags = {'build.number': env.APP_BUILD_NUMBER};
     return hasDeviceSupport
       ? new CapacitorErrorReporter(
           env.APP_VERSION,
           env.SENTRY_DSN || '',
-          sharedTags
+          sharedTags,
+          metricsConsent
         )
       : new SentryErrorReporter(
           env.APP_VERSION,
           env.SENTRY_DSN || '',
-          sharedTags
+          sharedTags,
+          metricsConsent
         );
+  }
+
+  getMetricsApi(): MetricsApi {
+    return sentryMetrics;
+  }
+
+  getPlatformInfo(): PlatformInfo {
+    const platform = platformNameFromCapacitor(Capacitor.getPlatform());
+    return {
+      platform,
+      osMajor: osMajorFromUserAgent(platform, navigator.userAgent),
+    };
   }
 
   getUpdater() {

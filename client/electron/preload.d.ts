@@ -21,6 +21,7 @@ import {ElectronRendererMethodChannel} from './preload';
 
 export interface NativeOsApi {
   platform: string;
+  version: string;
 }
 
 export interface ElectronApi {

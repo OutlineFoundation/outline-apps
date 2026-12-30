@@ -29,6 +29,14 @@ import {OutlinePlatform} from './platform';
 import {Settings} from './settings';
 import {EventQueue} from '../model/events';
 import {ServerRepository} from '../model/server.js';
+import {
+  MetricsApi,
+  MetricsConsentStore,
+  MetricsReporter,
+  NoopMetricsReporter,
+  SentryMetricsReporter,
+} from '../shared/metrics_reporter';
+import {PlatformInfo} from '../shared/platform_info';
 
 // Used to determine whether to use Polymer functionality on app initialization failure.
 let webComponentsAreReady = false;
@@ -111,6 +119,26 @@ async function createServerRepo(
   return repo;
 }
 
+function createMetricsReporter(
+  api: MetricsApi | undefined,
+  info: PlatformInfo,
+  appVersion: string,
+  metricsConsent: MetricsConsentStore
+): MetricsReporter {
+  if (!api) {
+    return new NoopMetricsReporter();
+  }
+  return new SentryMetricsReporter(
+    api,
+    {
+      platform: info.platform,
+      'os.major': info.osMajor,
+      'app.version': appVersion,
+    },
+    metricsConsent
+  );
+}
+
 export function main(platform: OutlinePlatform) {
   return Promise.all([onceEnvVars, oncePolymerIsReady]).then(
     async ([environmentVars]) => {
@@ -122,6 +150,9 @@ export function main(platform: OutlinePlatform) {
       const eventQueue = new EventQueue();
       const serverRepo = await createServerRepo(platform, eventQueue);
       const settings = new Settings();
+      // Consent starts as "none": no metric leaves the device until the user
+      // has answered the data sharing dialog, which the App restores or shows.
+      const metricsConsent = new MetricsConsentStore();
       new App(
         eventQueue,
         serverRepo,
@@ -129,7 +160,13 @@ export function main(platform: OutlinePlatform) {
         debugMode,
         platform.getUrlInterceptor(),
         platform.getClipboard(),
-        platform.getErrorReporter(environmentVars),
+        platform.getErrorReporter(environmentVars, metricsConsent),
+        createMetricsReporter(
+          platform.getMetricsApi(),
+          platform.getPlatformInfo(),
+          environmentVars.APP_VERSION,
+          metricsConsent
+        ),
         settings,
         environmentVars,
         platform.getUpdater(),

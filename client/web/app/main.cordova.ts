@@ -35,6 +35,7 @@ import {AbstractUpdater} from './updater';
 import * as interceptors from './url_interceptor';
 import {NoOpVpnInstaller, VpnInstaller} from './vpn_installer';
 import {SentryErrorReporter, Tags} from '../shared/error_reporter';
+import {PlatformInfo, UNKNOWN_VERSION} from '../shared/platform_info';
 
 const hasDeviceSupport = cordova.platformId !== 'browser';
 
@@ -121,6 +122,15 @@ class CordovaPlatform implements OutlinePlatform {
           env.SENTRY_DSN || '',
           sharedTags
         );
+  }
+
+  // The Cordova client is being removed and does not report metrics.
+  getMetricsApi(): undefined {
+    return undefined;
+  }
+
+  getPlatformInfo(): PlatformInfo {
+    return {platform: 'unknown', osMajor: UNKNOWN_VERSION};
   }
 
   getUpdater() {

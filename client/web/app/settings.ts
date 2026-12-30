@@ -22,6 +22,12 @@ export enum SettingsKey {
   AUTO_CONNECT_DIALOG_DISMISSED = 'auto-connect-dialog-dismissed',
   PRIVACY_ACK = 'privacy-ack',
   APPEARANCE = 'appearance',
+  // Whether anonymous statistics are shared. Absent until the user has
+  // answered the data sharing dialog. See `metrics_consent.ts`.
+  METRICS_ENABLED = 'metrics-enabled',
+  // The last UTC day on which the app reported that it was active. See
+  // `metrics_active.ts`.
+  METRICS_LAST_ACTIVE_DAY = 'metrics-last-active-day',
 }
 
 // Theme options

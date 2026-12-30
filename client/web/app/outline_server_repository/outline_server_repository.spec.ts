@@ -183,6 +183,15 @@ describe('OutlineServerRepository', () => {
     expect(serverNames).toContain(CONFIG_1_V0.name);
   });
 
+  it('tells dynamic keys from static ones', async () => {
+    const repo = await newTestRepo(new EventQueue(), new InMemoryStorage());
+    await repo.add(serversStorageV0ConfigToAccessKey(CONFIG_0_V0));
+    await repo.add('ssconf://example.com/key.json#dynamic');
+    const kinds = new Map(repo.getAll().map(s => [s.name, s.isDynamic]));
+    expect(kinds.get(CONFIG_0_V0.name)).toBeFalse();
+    expect(kinds.get('dynamic')).toBeTrue();
+  });
+
   it('getById retrieves added servers', async () => {
     const repo = await newTestRepo(new EventQueue(), new InMemoryStorage());
     const accessKey = serversStorageV0ConfigToAccessKey(CONFIG_0_V0);

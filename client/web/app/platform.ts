@@ -19,6 +19,8 @@ import {Updater} from './updater';
 import {UrlInterceptor} from './url_interceptor';
 import {VpnInstaller} from './vpn_installer';
 import {OutlineErrorReporter} from '../shared/error_reporter';
+import {MetricsApi, MetricsConsentStore} from '../shared/metrics_reporter';
+import {PlatformInfo} from '../shared/platform_info';
 
 // Provides platform-specific dependencies.
 // TODO(fortuna): pick platform-specific implementations at build time instead.
@@ -29,7 +31,20 @@ export interface OutlinePlatform {
 
   getClipboard(): Clipboard;
 
-  getErrorReporter(environment: EnvironmentVariables): OutlineErrorReporter;
+  /**
+   * @param metricsConsent Shared with the metrics reporter so the error
+   *     reporting backend can enforce the user's data sharing choice.
+   */
+  getErrorReporter(
+    environment: EnvironmentVariables,
+    metricsConsent: MetricsConsentStore
+  ): OutlineErrorReporter;
+
+  /** The platform's metrics API, or undefined if the platform cannot report metrics. */
+  getMetricsApi(): MetricsApi | undefined;
+
+  /** Coarse platform name and OS major version, attached to every metric. */
+  getPlatformInfo(): PlatformInfo;
 
   getUpdater(): Updater;
 
