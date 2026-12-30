@@ -17,9 +17,8 @@ package configregistry
 import (
 	"context"
 	"errors"
-	"net"
 
-	"golang.getoutline.org/sdk/transport"
+	"golang.getoutline.org/sdk/network/packetrelay"
 )
 
 var errBlockedByConfig = errors.New("blocked by config")
@@ -36,19 +35,17 @@ func NewBlockDialerSubParser[ConnType any]() func(ctx context.Context, input map
 	}
 }
 
-func NewBlockPacketListenerSubParser() func(ctx context.Context, input map[string]any) (*PacketListener, error) {
-	return func(ctx context.Context, input map[string]any) (*PacketListener, error) {
-		return &PacketListener{
+func NewBlockPacketRelaySubParser() func(context.Context, map[string]any) (*PacketRelay, error) {
+	return func(context.Context, map[string]any) (*PacketRelay, error) {
+		return &PacketRelay{
 			ConnectionProviderInfo: ConnectionProviderInfo{ConnType: ConnTypeBlocked},
-			PacketListener:         &blockPacketListener{},
+			PacketRelay:            blockedRelay{},
 		}, nil
 	}
 }
 
-type blockPacketListener struct{}
+type blockedRelay struct{}
 
-var _ transport.PacketListener = (*blockPacketListener)(nil)
-
-func (*blockPacketListener) ListenPacket(ctx context.Context) (net.PacketConn, error) {
-	return nil, errBlockedByConfig
+func (blockedRelay) NewAssociation() (packetrelay.PacketSender, packetrelay.PacketReceiver, error) {
+	return nil, nil, errBlockedByConfig
 }

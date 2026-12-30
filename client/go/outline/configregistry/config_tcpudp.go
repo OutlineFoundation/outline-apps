@@ -18,8 +18,8 @@ import (
 	"context"
 	"fmt"
 
-	"localhost/client/go/configyaml"
 	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/configyaml"
 )
 
 // TCPUDPConfig is the format for the TCPUDP config. It specifies separate TCP and UDP configs
@@ -31,13 +31,13 @@ type TCPUDPConfig struct {
 
 func NewTCPUDPTransportPairSubParser(
 	parseSD configyaml.ParseFunc[*Dialer[transport.StreamConn]],
-	parsePL configyaml.ParseFunc[*PacketListener]) func(ctx context.Context, input map[string]any) (*TransportPair, error) {
+	parseRelay configyaml.ParseFunc[*PacketRelay]) func(ctx context.Context, input map[string]any) (*TransportPair, error) {
 	return func(ctx context.Context, input map[string]any) (*TransportPair, error) {
-		return parseTCPUDPTransportPair(ctx, input, parseSD, parsePL)
+		return parseTCPUDPTransportPair(ctx, input, parseSD, parseRelay)
 	}
 }
 
-func parseTCPUDPTransportPair(ctx context.Context, configMap map[string]any, parseSD configyaml.ParseFunc[*Dialer[transport.StreamConn]], parsePL configyaml.ParseFunc[*PacketListener]) (*TransportPair, error) {
+func parseTCPUDPTransportPair(ctx context.Context, configMap map[string]any, parseSD configyaml.ParseFunc[*Dialer[transport.StreamConn]], parseRelay configyaml.ParseFunc[*PacketRelay]) (*TransportPair, error) {
 	var config TCPUDPConfig
 	if err := configyaml.MapToAny(configMap, &config); err != nil {
 		return nil, fmt.Errorf("invalid config format: %w", err)
@@ -48,10 +48,10 @@ func parseTCPUDPTransportPair(ctx context.Context, configMap map[string]any, par
 		return nil, fmt.Errorf("failed to parse StreamDialer: %w", err)
 	}
 
-	pl, err := parsePL(ctx, config.UDP)
+	relay, err := parseRelay(ctx, config.UDP)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse PacketListener: %w", err)
+		return nil, fmt.Errorf("failed to parse PacketRelay: %w", err)
 	}
 
-	return wrapTransportPairWithOutlineDNS(sd, pl)
+	return wrapTransportPairWithOutlineDNS(sd, relay)
 }

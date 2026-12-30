@@ -20,8 +20,8 @@ import (
 	"fmt"
 	"net"
 
-	"localhost/client/go/configyaml"
 	"golang.getoutline.org/sdk/transport"
+	"localhost/client/go/configyaml"
 )
 
 // newTypeParser is a wrapper around [configyaml.NewTypeParser] that allows us to centralize the registration
@@ -78,15 +78,18 @@ func NewDefaultTransportProvider(directSD transport.StreamDialer, directPD trans
 		}
 	})
 
-	var directWrappedPL *PacketListener
-	if directPL != nil {
-		directWrappedPL = &PacketListener{ConnectionProviderInfo{ConnTypeDirect, ""}, directPL}
+	var directRelay *PacketRelay
+	var directRelayErr error
+	if directPL == nil {
+		directRelayErr = fmt.Errorf("direct packet listener not available: %w", errors.ErrUnsupported)
+	} else {
+		directRelay, directRelayErr = newListenerRelay(directPL, ConnectionProviderInfo{ConnType: ConnTypeDirect})
 	}
-	packetListeners := newTypeParser(func(ctx context.Context, input configyaml.ConfigNode) (*PacketListener, error) {
+	packetRelays := newTypeParser(func(ctx context.Context, input configyaml.ConfigNode) (*PacketRelay, error) {
 		switch input.(type) {
 		case nil:
-			// An absent config implicitly means UDP.
-			return getDirectComponent(directWrappedPL, "packet listener")
+			// An absent config implicitly means direct access.
+			return directRelay, directRelayErr
 		default:
 			return nil, errors.New("parser not specified")
 		}
@@ -129,15 +132,15 @@ func NewDefaultTransportProvider(directSD transport.StreamDialer, directPD trans
 	})
 	packetDialers.RegisterSubParser("shadowsocks", NewShadowsocksPacketDialerSubParser(packetEndpoints.Parse))
 
-	// Packet listeners.
-	packetListeners.RegisterSubParser("block", NewBlockPacketListenerSubParser())
-	packetListeners.RegisterSubParser("direct", func(ctx context.Context, input map[string]any) (*PacketListener, error) {
-		return getDirectComponent(directWrappedPL, "packet listener")
+	// Packet relays.
+	packetRelays.RegisterSubParser("block", NewBlockPacketRelaySubParser())
+	packetRelays.RegisterSubParser("direct", func(ctx context.Context, input map[string]any) (*PacketRelay, error) {
+		return directRelay, directRelayErr
 	})
-	packetListeners.RegisterSubParser("shadowsocks", NewShadowsocksPacketListenerSubParser(packetEndpoints.Parse))
+	packetRelays.RegisterSubParser("shadowsocks", NewShadowsocksPacketRelaySubParser(packetEndpoints.Parse))
 
 	// Transport pairs.
-	transports.RegisterSubParser("tcpudp", NewTCPUDPTransportPairSubParser(streamDialers.Parse, packetListeners.Parse))
+	transports.RegisterSubParser("tcpudp", NewTCPUDPTransportPairSubParser(streamDialers.Parse, packetRelays.Parse))
 	transports.RegisterSubParser("basic-access", NewProxylessTransportPairSubParser(streamDialers.Parse))
 
 	return transports
