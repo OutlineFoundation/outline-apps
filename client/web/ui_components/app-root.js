@@ -68,6 +68,7 @@ import {AppLocalizeBehavior} from '@polymer/app-localize-behavior/app-localize-b
 import {PaperMenuButton} from '@polymer/paper-menu-button/paper-menu-button.js';
 import {mixinBehaviors} from '@polymer/polymer/lib/legacy/class.js';
 import {html} from '@polymer/polymer/lib/utils/html-tag.js';
+import {setCancelSyntheticClickEvents} from '@polymer/polymer/lib/utils/settings.js';
 import {PolymerElement} from '@polymer/polymer/polymer-element.js';
 
 // eslint-disable-next-line n/no-missing-import
@@ -76,6 +77,11 @@ import {DONATE_URL} from '../app/donate';
 // Workaround:
 // https://github.com/PolymerElements/paper-menu-button/issues/101#issuecomment-297856912
 PaperMenuButton.prototype.properties.restoreFocusOnClose.value = false;
+
+// VoiceOver on iOS activates a button by sending a touch to its innermost
+// element, then a click to the button. Polymer takes the click for a duplicate
+// of the touch and cancels it, so the button does nothing.
+setCancelSyntheticClickEvents(false);
 
 export class AppRoot extends mixinBehaviors(
   [AppLocalizeBehavior],
@@ -412,7 +418,7 @@ export class AppRoot extends mixinBehaviors(
       <paper-toast id="toast" class="fit-bottom" no-cancel-on-esc-key="">
         <paper-button
           id="toastButton"
-          on-tap="_callToastHandler"
+          on-click="_callToastHandler"
         ></paper-button>
         <a hidden="" id="toastUrl" href="[[toastUrl]]"></a>
       </paper-toast>
