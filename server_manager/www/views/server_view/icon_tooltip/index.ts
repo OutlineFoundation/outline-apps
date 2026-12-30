@@ -47,6 +47,12 @@ export class IconTooltip extends LitElement {
     mwc-icon-button {
       --mdc-icon-button-size: var(--icon-tooltip-button-size);
     }
+
+    @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+      :host {
+        --icon-tooltip-icon-color: var(--outline-icon-color);
+      }
+    }
   `;
 
   render() {

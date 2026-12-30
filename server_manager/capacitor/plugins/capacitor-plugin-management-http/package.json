@@ -1,0 +1,25 @@
+{
+    "name": "capacitor-plugin-management-http",
+    "version": "1.0.0",
+    "description": "Capacitor plugin: HTTPS requests to an Outline server's self-signed management API, pinned by certificate SHA-256",
+    "files": [
+        "ios/",
+        "android/",
+        "Package.swift"
+    ],
+    "author": "Outline Authors",
+    "license": "Apache-2.0",
+    "keywords": [
+        "capacitor",
+        "plugin",
+        "native"
+    ],
+    "capacitor": {
+        "ios": {
+            "src": "ios"
+        },
+        "android": {
+            "src": "android"
+        }
+    }
+}

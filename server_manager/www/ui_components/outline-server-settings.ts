@@ -52,7 +52,7 @@ Polymer({
       .setting-icon,
       img.setting-icon {
         margin-right: 24px;
-        color: #fff;
+        color: var(--strong-text-color);
         opacity: 0.87;
         filter: grayscale(100%);
       }
@@ -62,7 +62,7 @@ Polymer({
       .setting h3 {
         margin: 0 0 16px 0;
         padding: 0;
-        color: #fff;
+        color: var(--strong-text-color);
         font-size: 16px;
         width: 100%;
       }
@@ -182,6 +182,31 @@ Polymer({
       }
       .selection-container paper-checkbox {
         margin-right: 4px;
+      }
+      @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+        .setting {
+          padding: 16px;
+        }
+        .setting-icon,
+        img.setting-icon {
+          margin-right: 16px;
+        }
+        .setting > div {
+          min-width: 0;
+        }
+        .setting p,
+        #experiments p,
+        #data-limits-container .selection-container p,
+        paper-input:not([readonly]) {
+          width: 100%;
+        }
+        .selection-container {
+          gap: 16px;
+        }
+        .selection-container > paper-dropdown-menu {
+          flex: none;
+          width: 112px;
+        }
       }
     </style>
     <div class="container">

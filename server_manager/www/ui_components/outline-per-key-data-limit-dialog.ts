@@ -125,6 +125,22 @@ export class OutlinePerKeyDataLimitDialog extends LitElement {
           background-color: var(--background-contrast-color);
           color: #fff;
         }
+
+        @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+          #menuSection {
+            padding: 0 24px;
+          }
+          #headerSection h3 {
+            color: var(--outline-text-color);
+          }
+          #save[disabled] {
+            background-color: var(--outline-card-footer);
+            color: var(--outline-label-color);
+          }
+          paper-listbox paper-item:hover {
+            color: var(--outline-text-color);
+          }
+        }
       `,
     ];
   }

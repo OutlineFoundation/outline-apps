@@ -279,6 +279,25 @@ export class ServerMetricsBandwidthRow extends LitElement {
         border: none;
       }
     }
+
+    @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+      :host {
+        --server-metrics-bandwidth-row-title-color: var(--outline-label-color);
+        --server-metrics-bandwidth-row-meter-background-color: var(
+          --outline-hairline-color
+        );
+        --server-metrics-bandwidth-row-meter-color: var(--outline-primary);
+        --server-metrics-bandwidth-row-meter-text-color: var(
+          --outline-text-color
+        );
+        --server-metrics-bandwidth-row-current-and-peak-border: var(
+          --outline-hairline
+        );
+        --server-metrics-bandwidth-row-peak-timestamp-text-color: var(
+          --outline-label-color
+        );
+      }
+    }
   `;
 
   render() {

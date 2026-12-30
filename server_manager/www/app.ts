@@ -17,6 +17,12 @@ import {sleep} from '@outline/infrastructure/sleep';
 import * as Sentry from '@sentry/electron/renderer';
 import * as semver from 'semver';
 
+import {
+  type Appearance,
+  isDarkAppearance,
+  loadAppearance,
+  saveAppearance,
+} from './appearance';
 import {DisplayDataAmount, displayDataAmountToBytes} from './data_formatting';
 import {
   isDonateBannerDismissed,
@@ -355,6 +361,15 @@ export class App {
     appRoot.addEventListener('SetLanguageRequested', (event: CustomEvent) => {
       this.setAppLanguage(event.detail.languageCode, event.detail.languageDir);
     });
+
+    appRoot.addEventListener('SetAppearanceRequested', (event: CustomEvent) => {
+      saveAppearance(window.localStorage, event.detail.appearance);
+      this.setAppearance(event.detail.appearance);
+    });
+    this.setAppearance(loadAppearance(window.localStorage));
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () =>
+      this.setAppearance(this.appRoot.selectedAppearance)
+    );
 
     appRoot.addEventListener('ServerRenameRequested', (event: CustomEvent) => {
       this.renameServer(event.detail.newName);
@@ -1618,6 +1633,15 @@ export class App {
         this.removeServer(serverToCancel.getId());
         this.showIntro();
       });
+  }
+
+  private setAppearance(appearance: Appearance) {
+    const isSystemDark = matchMedia('(prefers-color-scheme: dark)').matches;
+    const darkMode = isDarkAppearance(appearance, isSystemDark);
+    // Only the phone layout has a dark theme to switch.
+    document.documentElement.classList.toggle('dark', darkMode);
+    this.appRoot.darkMode = darkMode;
+    this.appRoot.selectedAppearance = appearance;
   }
 
   private async setAppLanguage(

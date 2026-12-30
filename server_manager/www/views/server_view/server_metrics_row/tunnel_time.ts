@@ -108,6 +108,14 @@ export class ServerMetricsTunnelTimeRow extends LitElement {
         --server-metrics-tunnel-time-row-value-label-margin-left
       );
     }
+
+    @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+      :host {
+        --server-metrics-tunnel-time-row-title-color: var(
+          --outline-label-color
+        );
+      }
+    }
   `;
 
   get formatter() {

@@ -30,6 +30,25 @@ styleElement.appendChild(
       --medium-gray: rgba(255, 255, 255, 0.54);
       --dark-gray: rgba(0, 0, 0, 0.87);
       --border-color: rgba(255, 255, 255, 0.12);
+      --strong-text-color: #fff;
+    }
+
+    /* Phones use the Outline Client's theme, defined in style.css. */
+    @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+      :host {
+        --primary-green: var(--outline-primary);
+        --background-color: var(--outline-dark-primary);
+        --background-contrast-color: var(--outline-card-background);
+        --light-gray: var(--outline-text-color);
+        --medium-gray: var(--outline-label-color);
+        --border-color: var(--outline-hairline-color);
+        --dark-gray: var(--outline-text-color);
+        --strong-text-color: var(--outline-text-color);
+        /* Used by the Polymer paper elements. */
+        --primary-background-color: var(--outline-card-background);
+        --primary-text-color: var(--outline-text-color);
+        --secondary-text-color: var(--outline-label-color);
+      }
     }
 
     #title {
@@ -126,6 +145,22 @@ styleElement.appendChild(
       max-width: 540px;
       min-width: 480px;
       margin: 56px 32px 32px 32px;
+    }
+
+    /* Phones: the minimum width above is wider than the screen. */
+    @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+      paper-dialog {
+        box-sizing: border-box;
+        /* paper-dialog sizes itself with inline styles. */
+        max-width: calc(100vw - 32px) !important;
+        border-radius: var(--outline-corner);
+        min-width: 0;
+        margin: calc(16px + env(safe-area-inset-top, 0px)) 16px
+          calc(16px + env(safe-area-inset-bottom, 0px)) 16px;
+      }
+      paper-dialog paper-button {
+        padding: 1em;
+      }
     }
 
     paper-dialog-scrollable {
@@ -237,6 +272,22 @@ styleElement.appendChild(
       padding: 24px;
       background: var(--background-contrast-color);
       border-radius: 2px;
+    }
+
+    @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+      #title,
+      paper-button {
+        color: var(--outline-text-color);
+      }
+
+      p {
+        color: var(--outline-label-color);
+      }
+
+      .card-section {
+        border-radius: var(--outline-corner);
+        box-shadow: var(--outline-elevation);
+      }
     }
 
     /* Mirror progress indicators for RTL languages */

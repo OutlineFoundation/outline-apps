@@ -194,6 +194,46 @@ Polymer({
       #aws-logo {
         vertical-align: top;
       }
+      @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+        .card {
+          background: var(--outline-card-background);
+          border-radius: var(--outline-corner);
+          box-shadow: var(--outline-elevation);
+          overflow: hidden;
+        }
+        iron-icon {
+          color: var(--outline-text-color);
+        }
+        .stepcircle {
+          background-color: var(--outline-text-color);
+          color: var(--outline-card-background);
+        }
+        .section {
+          padding: 16px;
+        }
+        .section-header {
+          padding: 0;
+        }
+        .section-content {
+          background-color: var(--outline-card-footer);
+          margin-left: 0;
+          margin-right: 0;
+          margin-top: 16px;
+          padding: 16px;
+        }
+        #button-row {
+          gap: 16px;
+          padding-bottom: 16px;
+          padding-left: 16px;
+          padding-right: 16px;
+        }
+        #cancelButton,
+        #doneButton {
+          flex: 1;
+          padding: 1em;
+          width: auto;
+        }
+      }
     </style>
     <outline-step-view>
       <span slot="step-title">[[localize('manual-server-title')]]</span>

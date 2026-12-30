@@ -1,0 +1,46 @@
+# capacitor-plugin-management-http
+
+A small Capacitor plugin that performs HTTPS requests to an Outline server's
+**self-signed management API**, trusting the connection only when the server's
+leaf certificate matches a pinned SHA-256 fingerprint.
+
+## Why this exists
+
+The Outline management API is served over HTTPS with a **self-signed
+certificate** (the `certSha256` in the management config, e.g.
+`{"apiUrl":"https://<host>:<port>/<secret>","certSha256":"..."}`). Two browser
+constraints make it impossible to call that API from the WebView directly:
+
+- A browser will not trust a self-signed certificate.
+- A cross-origin `fetch` to the server would be blocked by CORS.
+
+So the request must be made from **native code**. This plugin does exactly that
+on iOS and Android, pinning the certificate the same way the desktop Outline
+Manager does. It is used by the Outline Manager app in
+`server_manager/capacitor`.
+
+## API
+
+The plugin has native code only. The Manager's web code calls it through the
+global that Capacitor injects, and declares its types in
+`server_manager/www/environment.ts`:
+
+```ts
+const {status, body} = await window.Capacitor.Plugins.ManagementHttp.request({
+  method: 'GET',
+  url: 'https://<host>:<port>/<secret>/access-keys',
+  certSha256: '<fingerprint from the management config>',
+  // headers?: Record<string, string>
+  // body?: string  // JSON string for POST/PUT
+});
+```
+
+- A **pin mismatch or transport error rejects** the promise.
+- A **non-2xx HTTP status resolves** (it is not an error), so callers can read
+  the server's error body.
+
+## Trust model
+
+Both platforms compute the SHA-256 of the server's leaf certificate (DER
+encoding) and compare it with `certSha256`, ignoring case, `:` and spaces. The
+fingerprint is the only thing trusted: no system trust store, no CA.

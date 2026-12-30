@@ -110,6 +110,27 @@ Polymer({
         right: 0;
         position: absolute;
       }
+
+      @media (max-width: 599px), (max-height: 599px) and (pointer: coarse) {
+        #dialog-header h3,
+        #selectableInviteText p {
+          color: var(--outline-text-color);
+        }
+        #dialog-header p,
+        #copyInvitationIndicator,
+        #copyAccessKeyIndicator {
+          color: var(--outline-label-color);
+        }
+        a,
+        #selectableInviteText a,
+        #doneButton {
+          color: var(--outline-primary);
+        }
+        #selectableInviteText,
+        #selectableAccessKey {
+          background-color: var(--outline-card-footer);
+        }
+      }
     </style>
     <paper-dialog id="dialog" modal="">
       <div id="dialog-header">
