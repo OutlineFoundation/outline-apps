@@ -32,6 +32,7 @@ type Config struct {
 	ID               string `json:"id"`
 	InterfaceName    string `json:"interfaceName"`
 	IPAddress        string `json:"ipAddress"`
+	IPv6Address      string `json:"ipv6Address"`
 	DNSLinkLocalAddr string `json:"dnsLinkLocalAddress"`
 	ConnectionName   string `json:"connectionName"`
 	RoutingTableId   uint32 `json:"routingTableId"`

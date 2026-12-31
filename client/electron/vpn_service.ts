@@ -24,6 +24,7 @@ interface VpnConfig {
   interfaceName: string;
   connectionName: string;
   ipAddress: string;
+  ipv6Address: string;
   dnsLinkLocalAddress: string;
   routingTableId: number;
   routingPriority: number;
@@ -53,6 +54,10 @@ export async function establishVpn(tsRequest: StartRequestJson) {
       // left behind on machines that previously ran the AppImage build:
       // https://github.com/OutlineFoundation/outline-apps/blob/client/linux/v1.14.0/client/electron/linux_proxy_controller/outline_proxy_controller.h#L204
       ipAddress: '10.0.85.5',
+
+      // Unique-local IPv6 address for the TUN interface. The default IPv6 route
+      // prevents traffic from bypassing Outline on dual-stack networks.
+      ipv6Address: 'fd00::1',
 
       // A "fake" local DNS resolver. Outline will intercept the real resolver at this address.
       // Must align with: client/go/outline/configregistry/outline_dns_intercept.go

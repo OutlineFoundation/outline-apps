@@ -15,14 +15,20 @@
 package vpn
 
 import (
+	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"slices"
+	"strings"
+	"time"
 
 	gonm "github.com/Wifx/gonetworkmanager/v2"
+	"github.com/godbus/dbus/v5"
 	"golang.org/x/sys/unix"
 )
 
@@ -30,6 +36,7 @@ type nmConnectionOptions struct {
 	Name            string
 	TUNName         string
 	TUNAddr4        net.IP
+	TUNAddr6        net.IP
 	DNSServers4     []net.IP
 	FWMark          uint32
 	RoutingTable    uint32
@@ -42,7 +49,7 @@ type nmConnection struct {
 	ac   gonm.ActiveConnection
 }
 
-func newNMConnection(nm gonm.NetworkManager, opts *nmConnectionOptions) (_ io.Closer, err error) {
+func newNMConnection(ctx context.Context, nm gonm.NetworkManager, opts *nmConnectionOptions) (_ io.Closer, err error) {
 	if nm == nil {
 		panic("a NetworkManager must be provided")
 	}
@@ -61,6 +68,13 @@ func newNMConnection(nm gonm.NetworkManager, opts *nmConnectionOptions) (_ io.Cl
 	configureCommonProps(props, opts)
 	configureTUNProps(props)
 	configureIPv4Props(props, opts)
+	// Skip IPv6 only when the kernel reports it disabled globally.
+	disabled, err := os.ReadFile("/sys/module/ipv6/parameters/disable")
+	if err == nil && strings.TrimSpace(string(disabled)) == "1" {
+		props["ipv6"] = map[string]interface{}{"method": "disabled"}
+	} else {
+		configureIPv6Props(props, opts)
+	}
 	slog.Debug("populated NetworkManager connection settings", "settings", props)
 
 	dev, err := nm.GetDeviceByIpIface(opts.TUNName)
@@ -77,7 +91,64 @@ func newNMConnection(nm gonm.NetworkManager, opts *nmConnectionOptions) (_ io.Cl
 		}
 		return e
 	})
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	err = waitForNMActivation(ctx, c.ac)
 	return c, err
+}
+
+// waitForNMActivation waits for activation to succeed or fail.
+// AddAndActivateConnection returns before IP configuration finishes.
+func waitForNMActivation(ctx context.Context, conn gonm.ActiveConnection) (err error) {
+	// Return the context error if cancellation interrupts a D-Bus operation.
+	defer func() {
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+	}()
+	// Own this subscription so closing the bus also removes its match rule.
+	bus, err := dbus.ConnectSystemBus(dbus.WithContext(ctx))
+	if err != nil {
+		return fmt.Errorf("connect to NetworkManager: %w", err)
+	}
+	defer bus.Close()
+	signals := make(chan *dbus.Signal, 1)
+	bus.Signal(signals)
+	if err := bus.AddMatchSignalContext(ctx,
+		dbus.WithMatchSender(gonm.NetworkManagerInterface),
+		dbus.WithMatchInterface(gonm.ActiveConnectionInterface),
+		dbus.WithMatchMember(gonm.ActiveConnectionSignalStateChanged),
+		dbus.WithMatchObjectPath(conn.GetPath()),
+	); err != nil {
+		return fmt.Errorf("watch NetworkManager connection: %w", err)
+	}
+
+	// Subscribe before reading: activation may finish while we set up the watch.
+	object := bus.Object(gonm.NetworkManagerInterface, conn.GetPath())
+	for {
+		var state gonm.NmActiveConnectionState
+		call := object.CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get", 0,
+			gonm.ActiveConnectionInterface, "State")
+		if err := call.Store(&state); err != nil {
+			return fmt.Errorf("read NetworkManager connection state: %w", err)
+		}
+		switch state {
+		case gonm.NmActiveConnectionStateActivated:
+			return ctx.Err()
+		case gonm.NmActiveConnectionStateDeactivating, gonm.NmActiveConnectionStateDeactivated:
+			return fmt.Errorf("NetworkManager connection failed to activate: %s", state)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-bus.Context().Done():
+			return errors.New("NetworkManager bus disconnected")
+		case <-signals:
+		}
+	}
 }
 
 func (c *nmConnection) Close() error {
@@ -216,5 +287,40 @@ func configureIPv4Props(props map[string]map[string]interface{}, opts *nmConnect
 			"invert":   true,
 			"table":    opts.RoutingTable,
 		}},
+	}
+}
+
+func configureIPv6Props(props map[string]map[string]interface{}, opts *nmConnectionOptions) {
+	props["ipv6"] = map[string]interface{}{
+		"method": "manual",
+		// Do not report success with IPv4 alone if IPv6 configuration fails.
+		"may-fail": false,
+
+		"address-data": []map[string]interface{}{{
+			"address": opts.TUNAddr6.String(),
+			"prefix":  uint32(128),
+		}},
+
+		// Route IPv6 through the TUN instead of the host's physical interface.
+		"route-data": []map[string]interface{}{{
+			"dest":   "::",
+			"prefix": uint32(0),
+			"table":  opts.RoutingTable,
+		}},
+
+		// Proxy connections carry the protection mark and bypass this rule.
+		// All other IPv6 traffic uses the Outline routing table.
+		"routing-rules": []map[string]interface{}{{
+			"family":   unix.AF_INET6,
+			"priority": opts.RoutingPriority,
+			"fwmark":   opts.FWMark,
+			"fwmask":   uint32(0xFFFFFFFF),
+			"invert":   true,
+			"table":    opts.RoutingTable,
+		}},
+
+		// Outline's IPv4 DNS interceptor remains authoritative for all queries.
+		"dns-priority": -99,
+		"dns-search":   []string{"~."},
 	}
 }
