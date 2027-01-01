@@ -103,7 +103,8 @@ public class QuickSettingsTileService extends TileService {
     tile.updateTile();
   }
 
-  private boolean isActivationRequested(VpnTunnelService.TunnelStatus status) {
+  /** Whether the user wants the VPN on, even if there is no network right now. */
+  static boolean isActivationRequested(VpnTunnelService.TunnelStatus status) {
     return status == VpnTunnelService.TunnelStatus.CONNECTED
         || status == VpnTunnelService.TunnelStatus.RECONNECTING;
   }
