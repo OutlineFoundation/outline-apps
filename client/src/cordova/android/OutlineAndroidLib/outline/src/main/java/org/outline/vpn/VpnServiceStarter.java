@@ -38,8 +38,7 @@ public class VpnServiceStarter extends BroadcastReceiver {
     }
     
     final VpnTunnelStore tunnelStore = new VpnTunnelStore(context);
-    // The status is RECONNECTING, not CONNECTED, if the network was down at shutdown.
-    if (!QuickSettingsTileService.isActivationRequested(tunnelStore.getTunnelStatus())) {
+    if (!tunnelStore.getTunnelStatus().isVpnEnabled()) {
       return;
     }
     Intent serviceIntent = new Intent(context, VpnTunnelService.class);
