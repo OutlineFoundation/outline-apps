@@ -85,6 +85,11 @@ public class VpnTunnelService extends VpnService {
     TunnelStatus(int value) {
       this.value = value;
     }
+
+    /** Whether the VPN is enabled, even while waiting for network connectivity. */
+    public boolean isVpnEnabled() {
+      return this == CONNECTED || this == RECONNECTING;
+    }
   }
 
   // IPC message and intent parameters.

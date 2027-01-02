@@ -38,9 +38,7 @@ public class VpnServiceStarter extends BroadcastReceiver {
     }
     
     final VpnTunnelStore tunnelStore = new VpnTunnelStore(context);
-    boolean wasConnectedAtShutdown =
-        VpnTunnelService.TunnelStatus.CONNECTED.equals(tunnelStore.getTunnelStatus());
-    if (!wasConnectedAtShutdown) {
+    if (!tunnelStore.getTunnelStatus().isVpnEnabled()) {
       return;
     }
     Intent serviceIntent = new Intent(context, VpnTunnelService.class);

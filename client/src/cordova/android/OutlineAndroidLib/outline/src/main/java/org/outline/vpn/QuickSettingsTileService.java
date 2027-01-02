@@ -70,8 +70,7 @@ public class QuickSettingsTileService extends TileService {
     super.onClick();
 
     VpnTunnelStore tunnelStore = new VpnTunnelStore(this);
-    boolean activationRequested = isActivationRequested(tunnelStore.getTunnelStatus());
-    if (activationRequested) {
+    if (tunnelStore.getTunnelStatus().isVpnEnabled()) {
       tunnelStore.setTunnelStatus(VpnTunnelService.TunnelStatus.DISCONNECTED);
       setTileState(Tile.STATE_INACTIVE);
       setVpnRunning(false);
@@ -89,7 +88,7 @@ public class QuickSettingsTileService extends TileService {
   }
 
   private void updateTile() {
-    setTileState(isActivationRequested(new VpnTunnelStore(this).getTunnelStatus())
+    setTileState(new VpnTunnelStore(this).getTunnelStatus().isVpnEnabled()
         ? Tile.STATE_ACTIVE
         : Tile.STATE_INACTIVE);
   }
@@ -101,11 +100,6 @@ public class QuickSettingsTileService extends TileService {
     }
     tile.setState(state);
     tile.updateTile();
-  }
-
-  private boolean isActivationRequested(VpnTunnelService.TunnelStatus status) {
-    return status == VpnTunnelService.TunnelStatus.CONNECTED
-        || status == VpnTunnelService.TunnelStatus.RECONNECTING;
   }
 
   private void setVpnRunning(boolean running) {
